@@ -1,5 +1,6 @@
 import {
   applyParamsToScript,
+  deserializeAddress,
   type Asset,
   type BuiltTx,
   deserializeDatum,
@@ -173,6 +174,13 @@ export type TenureInput = {
   settings: SettingsRef;
   /** Tenure's fee key (payment key hash). */
   feeKey: string;
+  /**
+   * The sponsor's wallet address, where exits send the unearned refund. The
+   * validator checks only its payment key, so a full (staked) address works
+   * and shows up in the sponsor's wallet. Without it, or if its payment key is
+   * not the position's sponsor, the refund goes to the key's bare address.
+   */
+  sponsorAddress?: string;
   /** How long a join stays valid (ms); its position starts when it expires. Default 120 s. */
   joinTtlMs?: number;
 };
@@ -204,6 +212,12 @@ export class TenureContract {
     this.potScript = applyParamsToScript(v.pot, [s.policyId, s.tokenName, this.positionPolicy]);
     this.potAddress = this.builder.scriptAddress({ code: this.potScript, version: LANGUAGE_VERSION });
     this.vestingAddress = vestingScriptAddress(this.networkId);
+  }
+
+  private sponsorAddressFor(sponsor: string): string {
+    const given = this.input.sponsorAddress;
+    if (given && deserializeAddress(given).pubKeyHash === sponsor) return given;
+    return this.keyAddress(sponsor);
   }
 
   private keyAddress(keyHash: string): string {
@@ -417,7 +431,7 @@ export class TenureContract {
           }),
         split.refund > 0n &&
           output({
-            address: this.keyAddress(d.sponsor),
+            address: this.sponsorAddressFor(d.sponsor),
             value: withMinAda(rewardUnit, split.refund),
             datum: { type: "inline", data: tag },
           }),

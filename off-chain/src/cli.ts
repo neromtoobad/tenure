@@ -113,7 +113,6 @@ async function tokens(): Promise<void> {
     provider,
     network: await resolveNetwork(env, provider),
     wallet,
-    keyHash: paymentKeyHash(address),
     lp: 100_000_000_000n,
     reward: 10_000_000_000_000n,
   });
@@ -126,10 +125,10 @@ async function launch(budget: bigint, applyDelay: number): Promise<void> {
   const network = await resolveNetwork(env, provider);
   const address = await wallet.getChangeAddress();
   const key = paymentKeyHash(address);
-  const terms = demoTerms(key, demoPolicy(key).policyId, await chainTime(provider));
+  const terms = demoTerms(key, demoPolicy().policyId, await chainTime(provider));
   const { built, deployment } = await launchCampaign({ provider, wallet, network, terms, applyDelay });
   await send(built, provider, address, "Campaign launched.");
-  const full: CampaignDeployment = { ...deployment, feeKey: key };
+  const full: CampaignDeployment = { ...deployment, feeKey: key, sponsorAddress: address };
   saveDeployment(full);
   console.log(`  saved to ${DEPLOYMENT_FILE}`);
   if (budget > 0n) await fund(budget, 2);

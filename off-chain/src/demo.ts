@@ -13,8 +13,9 @@ import type { ChainIO } from "./contract.js";
 import { type CampaignTerms, DAY_MS } from "./terms.js";
 
 // Test tokens for a devnet or testnet run: two "LP" tokens and a reward token,
-// minted under a native policy only the wallet's key can sign. On a public
-// testnet, a campaign can name real DEX LP tokens instead (see README).
+// minted under an open native policy (`all []`, which any transaction
+// satisfies), so anyone trying Tenure on a testnet can mint some. They have no
+// value. On a public testnet a campaign can name real DEX LP tokens instead.
 
 export const DEMO_NAMES = {
   lpA: stringToHex("LP_A"),
@@ -22,8 +23,8 @@ export const DEMO_NAMES = {
   reward: stringToHex("REWARD"),
 };
 
-export function demoPolicy(keyHash: string): { script: NativeScript; policyId: string } {
-  const script: NativeScript = { type: "sig", keyHash };
+export function demoPolicy(): { script: NativeScript; policyId: string } {
+  const script: NativeScript = { type: "all", scripts: [] };
   return { script, policyId: resolveNativeScriptHash(script) };
 }
 
@@ -32,21 +33,22 @@ export async function mintDemoTokens(input: {
   provider: ChainIO;
   network: NetworkInput;
   wallet: TxWallet;
-  keyHash: string;
   lp: bigint;
   reward: bigint;
 }): Promise<{ built: BuiltTx; policyId: string }> {
-  const { script, policyId } = demoPolicy(input.keyHash);
+  const { script, policyId } = demoPolicy();
   const builder = new TxBuilder({ network: input.network, provider: input.provider });
   const built = await builder.build(
     [
       mint.native({
         script,
-        assets: {
-          [DEMO_NAMES.lpA]: input.lp,
-          [DEMO_NAMES.lpB]: input.lp,
-          [DEMO_NAMES.reward]: input.reward,
-        },
+        assets: Object.fromEntries(
+          [
+            [DEMO_NAMES.lpA, input.lp],
+            [DEMO_NAMES.lpB, input.lp],
+            [DEMO_NAMES.reward, input.reward],
+          ].filter(([, q]) => (q as bigint) > 0n),
+        ) as Record<string, bigint>,
       }),
     ],
     { payer: input.wallet },

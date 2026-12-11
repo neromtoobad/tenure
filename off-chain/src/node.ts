@@ -162,7 +162,7 @@ export async function resolveNetwork(
  * public chain data only (a seed UTxO and key hashes), so committing it is
  * safe; it is per network, and a reset devnet needs a fresh launch.
  */
-export type CampaignDeployment = SettingsDeployment & { feeKey: string };
+export type CampaignDeployment = SettingsDeployment & { feeKey: string; sponsorAddress?: string };
 
 export const DEPLOYMENT_FILE = "campaign.json";
 
@@ -222,6 +222,7 @@ export async function createTenureFromEnv(options: {
     wallet,
     settings: settings.ref,
     feeKey: deployment.feeKey,
+    sponsorAddress: deployment.sponsorAddress,
   });
   return { contract, settings, wallet, provider };
 }

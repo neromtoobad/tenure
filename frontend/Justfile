@@ -1,0 +1,25 @@
+# Frontend component (Vite + React) — the Tenure web app
+# Part of tenure
+#
+# It uses the off-chain library (../off-chain, built to dist/) for every
+# transaction, and reaches the chain through its dev server, which reads the
+# shared ../.env: a local devnet when INDEXER_URL is set, else Demeter for
+# CARDANO_NETWORK with DEMETER_API_KEY from .env.local (kept server-side).
+
+# Install dependencies (and build the off-chain library they link to).
+install:
+    @test -d ../off-chain/dist || just -f ../off-chain/Justfile build
+    npm install --no-fund --no-audit
+
+build: install
+    npm run build
+
+test: install
+    npm test
+
+clean:
+    rm -rf dist node_modules
+
+# Run the app at http://localhost:5178 (Ctrl-C to stop).
+dev: install
+    npm run dev

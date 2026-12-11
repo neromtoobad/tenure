@@ -179,7 +179,9 @@ How the off-chain code (`off-chain/src/contract.ts`) fills these in:
   named `blake2b_256(cbor(seed))`; a unit test on each side pins the same two
   hashes.
 - **Exit** is valid from the latest block's time, which is the `now` the
-  validator reads; the vesting lock starts there.
+  validator reads; the vesting lock starts there. The refund goes to the
+  sponsor's wallet address as recorded at launch (the validator checks only
+  its payment key), so it shows up in the sponsor's wallet.
 - **Min-ADA.** The Settings UTxO is launched with 5 ADA plus 0.5 ADA per
   pool, because Propose and Apply keep its value while a pending change
   doubles the datum. A position holds 3 ADA (returned on exit); pot, fee,

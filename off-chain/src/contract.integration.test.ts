@@ -94,7 +94,6 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
       provider,
       network,
       wallet: sponsor.wallet,
-      keyHash: sponsor.key,
       lp: 10_000_000_000n,
       reward: 1_000_000_000_000n,
     });
@@ -128,7 +127,7 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
     expect((await settings.read()).terms).toEqual(terms);
 
     const tenure = (wallet: MeshWallet) =>
-      new TenureContract({ provider, network, wallet, settings: settings.ref, feeKey, joinTtlMs: 30_000 });
+      new TenureContract({ provider, network, wallet, settings: settings.ref, feeKey, sponsorAddress: sponsor.address, joinTtlMs: 30_000 });
     const asSponsor = tenure(sponsor.wallet);
     const asMember = tenure(member.wallet);
     const rewardUnit = unit(terms.rewardPolicy, terms.rewardName);
@@ -163,6 +162,9 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
     const feeAddress = serializeAddressObj(pubKeyAddress(feeKey), 0);
     const feeOut = (await provider.fetchAddressUTxOs(feeAddress)).find((u) => quantityOf(u, rewardUnit) === exited.split.fee);
     expect(feeOut).toBeDefined();
+    // The refund reaches the sponsor's own wallet address, not a bare key address.
+    const refundOut = (await provider.fetchAddressUTxOs(sponsor.address)).find((u) => quantityOf(u, rewardUnit) === exited.split.refund);
+    expect(refundOut).toBeDefined();
     expect(quantityOf((await provider.fetchAddressUTxOs(member.address, lpA))[0]!, lpA)).toBeGreaterThan(0n);
 
     // Claim what has vested so far.

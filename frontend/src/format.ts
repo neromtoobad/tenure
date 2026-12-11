@@ -1,0 +1,32 @@
+const nf = new Intl.NumberFormat("en-US");
+
+export const units = (n: bigint | number) => nf.format(n);
+
+export function hexToText(hex: string): string {
+  const bytes = hex.match(/../g) ?? [];
+  const s = bytes.map((b) => String.fromCharCode(parseInt(b, 16))).join("");
+  return /^[\x20-\x7e]+$/.test(s) ? s : `${hex.slice(0, 8)}…`;
+}
+
+export const short = (s: string, head = 8, tail = 6) => (s.length <= head + tail + 1 ? s : `${s.slice(0, head)}…${s.slice(-tail)}`);
+
+/** "3 d 4 h", "12 min", "45 s" */
+export function duration(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min${s % 60 && m < 10 ? ` ${s % 60} s` : ""}`;
+  const h = Math.floor(m / 60);
+  if (h < 48) return `${h} h${m % 60 ? ` ${m % 60} min` : ""}`;
+  const d = Math.floor(h / 24);
+  return `${d} d${h % 24 ? ` ${h % 24} h` : ""}`;
+}
+
+export const dateTime = (ms: number) =>
+  new Date(ms).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** Parse a whole number typed by a person ("1,000" ok). */
+export function parseWhole(s: string): bigint | null {
+  const t = s.replace(/[,_\s]/g, "");
+  return /^\d+$/.test(t) ? BigInt(t) : null;
+}

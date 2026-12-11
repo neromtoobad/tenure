@@ -39,6 +39,7 @@ tenure/
 ├── AGENTS.md                   # Guidance for AI coding agents (CLAUDE.md imports it)
 ├── on-chain/                   # Aiken
 ├── off-chain/                  # MeshJS (TypeScript)
+├── frontend/                   # Vite + React web app (uses the off-chain library)
 ├── devnet/                     # Yaci DevKit (TypeScript)
 ├── blueprint/                  # CIP-57 Plutus blueprint (drop or build plutus.json here)
 ├── spec/                       # Protocol specification (plain Markdown)
@@ -105,6 +106,33 @@ The Settings and Linear Vesting validators come precompiled in
 library is pre-release and not audited; its Aiken and npm versions are pinned
 together (v0.2.0).
 
+## Frontend
+
+```bash
+just frontend      # http://localhost:5178
+```
+
+The web app does everything the CLI does, with a browser wallet (Lace, Eternl
+or any CIP-30 wallet switched to preprod):
+
+- **Members** see each pool's rate, lock LP tokens, watch the reward accrue by
+  the second, see exactly how an exit would split (vests to you, fee, back to
+  the sponsor), leave, and claim what has vested.
+- **Sponsors** launch a campaign, add budget, propose new rates or a pause,
+  apply the proposal once its notice period has passed, and withdraw what
+  members have not reserved.
+- **Test tokens**: LP_A, LP_B and REWARD are minted under an open policy, so
+  anyone with test ADA can try every step.
+
+Every transaction is built by the off-chain library (`tenure-off-chain`, linked
+from `off-chain/`). The app reaches the chain through its dev server, which
+reads the shared `.env` on every request: a local devnet while
+`just -f devnet/Justfile dev` runs (with a "Devnet test wallet" and faucet
+button), otherwise Demeter for `CARDANO_NETWORK`. Put `DEMETER_API_KEY` in
+`frontend/.env.local` (see `frontend/.env.example`); the key stays in the dev
+server and never reaches the browser. The default campaign for a network is
+read from `frontend/campaigns/<network>.json`.
+
 ## Devnet: Yaci DevKit
 
 The `devnet/` directory runs a local throwaway chain via Yaci DevKit. `just test-integration` spins it up, runs an integration smoke test, and tears it down; `just -f devnet/Justfile dev` starts a persistent devnet that off-chain components connect to automatically (via `.env`).
@@ -128,3 +156,22 @@ The active network is controlled by a single variable — `CARDANO_NETWORK` in [
 CARDANO_NETWORK=preview
 ```
 To target a different network, edit that one line to `preview`, `preprod`, or `mainnet` and re-run your component's `just` task. Public networks also require a [Demeter](https://demeter.run) API key for that network (`DEMETER_API_KEY`) — set it alongside `CARDANO_NETWORK` in `.env`.
+
+## Credits
+
+Tenure is new work for this hackathon: the specification, the `position` and
+`pot` validators and their tests, the off-chain transactions, the CLI, the
+devnet campaign test and the web app. It stands on this open-source work:
+
+| What | Used for |
+|---|---|
+| [cardano-init](https://github.com/input-output-hk/cardano-init) | The project scaffold: layout, Justfiles, `AGENTS.md`/`CLAUDE.md`, `devnet/` scripts, `off-chain/scripts/bundle-blueprint.mjs` and the provider wiring in `off-chain/src/node.ts` (extended here) |
+| [contracts-library-aiken](https://github.com/input-output-hk/contracts-library-aiken) v0.2.0 | The Settings and Linear Vesting validators that Tenure reads and pays into |
+| [@contracts-library/meshjs](https://www.npmjs.com/package/@contracts-library/meshjs) 0.2.0 | Settings launch/propose/apply and vesting lock/claim transaction parts |
+| [Aiken](https://aiken-lang.org) and [aiken-lang/stdlib](https://github.com/aiken-lang/stdlib) v4.0.0 | Validator language and standard library |
+| [MeshJS](https://meshjs.dev) 2.0.1 | Transaction building, wallets, providers |
+| [Yaci DevKit](https://devkit.yaci.xyz) | Local devnet for tests |
+| [Demeter](https://demeter.run) | Blockfrost-compatible preprod API |
+| [@noble/hashes](https://github.com/paulmillr/noble-hashes), [bech32](https://github.com/bitcoinjs/bech32) | blake2b for position token names; address encoding in the app |
+| [React](https://react.dev), [Vite](https://vitejs.dev), [vite-plugin-node-polyfills](https://github.com/davidmyersdev/vite-plugin-node-polyfills) | The web app |
+| [Bricolage Grotesque](https://fonts.google.com/specimen/Bricolage+Grotesque), [Inter](https://rsms.me/inter/), [IBM Plex Mono](https://www.ibm.com/plex/) | Fonts (Google Fonts, SIL OFL) |
