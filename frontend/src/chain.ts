@@ -166,8 +166,10 @@ export async function devnetTopup(chain: Chain, address: string, ada: string): P
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * Wait until a built transaction has landed: its hash is found, or every input
- * it spent is gone (some devnet indexers file a transaction under another hash).
+ * Wait until a built transaction has landed and the indexer shows its inputs as
+ * spent, so the next transaction built from the same wallet cannot pick them
+ * again. Some devnet indexers file a transaction under another hash, so spent
+ * inputs alone count; a found hash counts alone only after 30 s more.
  */
 export async function waitForBuilt(
   chain: Chain,
@@ -182,10 +184,12 @@ export async function waitForBuilt(
     }
     return true;
   };
+  let foundAt = 0;
   while (Date.now() < deadline) {
-    const found = await chain.provider.fetchUTxOs(built.txHash).then((u) => u.length > 0, () => false);
-    if (found || (await spent().catch(() => false))) return;
-    await wait(3000);
+    if (await spent().catch(() => false)) return;
+    if (!foundAt && (await chain.provider.fetchUTxOs(built.txHash).then((u) => u.length > 0, () => false))) foundAt = Date.now();
+    if (foundAt && Date.now() - foundAt > 30_000) return;
+    await wait(2000);
   }
   throw new Error(`Transaction ${built.txHash.slice(0, 10)}… was not confirmed in time`);
 }

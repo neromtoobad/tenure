@@ -113,14 +113,17 @@ just frontend      # http://localhost:5178
 ```
 
 The web app does everything the CLI does, with a browser wallet (Lace, Eternl
-or any CIP-30 wallet switched to preprod):
+or any CIP-30 wallet switched to preprod). It has three tabs: **Earn**,
+**Sponsor** and **Proof**.
 
-- **Members** see each pool's rate, lock LP tokens, watch the reward accrue by
+- **Members** (Earn) see each pool's rate, lock LP tokens, watch the reward accrue by
   the second, see exactly how an exit would split (vests to you, fee, back to
   the sponsor), leave, and claim what has vested.
-- **Sponsors** launch a campaign, add budget, propose new rates or a pause,
+- **Sponsors** (Sponsor) launch a campaign, add budget, propose new rates or a pause,
   apply the proposal once its notice period has passed, and withdraw what
   members have not reserved.
+- **Proof** lists every script address and policy with an explorer link, and
+  the transactions signed in this session.
 - **Test tokens**: LP_A, LP_B and REWARD are minted under an open policy, so
   anyone with test ADA can try every step.
 
@@ -174,4 +177,4 @@ devnet campaign test and the web app. It stands on this open-source work:
 | [Demeter](https://demeter.run) | Blockfrost-compatible preprod API |
 | [@noble/hashes](https://github.com/paulmillr/noble-hashes), [bech32](https://github.com/bitcoinjs/bech32) | blake2b for position token names; address encoding in the app |
 | [React](https://react.dev), [Vite](https://vitejs.dev), [vite-plugin-node-polyfills](https://github.com/davidmyersdev/vite-plugin-node-polyfills) | The web app |
-| [Bricolage Grotesque](https://fonts.google.com/specimen/Bricolage+Grotesque), [Inter](https://rsms.me/inter/), [IBM Plex Mono](https://www.ibm.com/plex/) | Fonts (Google Fonts, SIL OFL) |
+| [General Sans](https://www.fontshare.com/fonts/general-sans) (Indian Type Foundry, ITF Free Font License), [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (SIL OFL) | Fonts |

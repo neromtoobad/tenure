@@ -30,3 +30,23 @@ export function parseWhole(s: string): bigint | null {
   const t = s.replace(/[,_\s]/g, "");
   return /^\d+$/.test(t) ? BigInt(t) : null;
 }
+
+const cf = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
+
+/** "4.72B", "279.96M" */
+export const compact = (n: bigint | number) => cf.format(Number(n));
+
+type Accrual = { amount: bigint; rate: bigint; since: number; end: number; cliff: number };
+
+/** earned() from the off-chain library as a float, for counters that run every frame. */
+export function earnedFloat(d: Accrual, now: number): number {
+  if (now - d.since < d.cliff) return 0;
+  const stop = Math.min(now, d.end);
+  return stop > d.since ? (Number(d.amount) * Number(d.rate) * (stop - d.since)) / 8.64e13 : 0;
+}
+
+/** Reward per second a position is earning at `now` (0 in the cliff or after the end). */
+export function perSecond(d: Accrual, now: number): number {
+  if (now - d.since < d.cliff || now >= d.end) return 0;
+  return (Number(d.amount) * Number(d.rate)) / 8.64e10;
+}
