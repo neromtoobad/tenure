@@ -21,5 +21,7 @@ against: if the code and the spec disagree, one of them is wrong.
 
 ## Documents
 
-- [`giftcard.md`](giftcard.md): the gift-card example protocol shipped with the
-  generated project. Replace it with your own protocol's spec.
+- [`tenure.md`](tenure.md): Tenure, liquidity campaigns that reserve every
+  reward at join and pay members for the time they stay.
+- [`giftcard.md`](giftcard.md): the gift-card example shipped with the
+  generated project. It is removed once Tenure's off-chain code replaces it.
