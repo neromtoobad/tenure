@@ -1,12 +1,13 @@
 # On-chain component (Aiken + contracts-library, beta)
 # Part of tenure
 #
-# The Settings validator the gift card reads is not built here: it ships
-# precompiled in @contracts-library/meshjs. Deploy and update it from the
-# off-chain component (from the project root):
-#   just -f off-chain/Justfile settings-init
-#   just -f off-chain/Justfile pause
-#   just -f off-chain/Justfile unpause
+# Builds Tenure's `position` and `pot` validators into ../blueprint/plutus.json.
+# The Settings validator that holds each campaign's terms, and the linear
+# vesting validator every exit pays into, are not built here: they ship
+# precompiled in @contracts-library/meshjs. Launch and change a campaign from
+# the off-chain component (from the project root):
+#   just -f off-chain/Justfile launch
+#   just -f off-chain/Justfile set-rate A 2000000
 
 build:
     @aiken build

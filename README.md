@@ -77,19 +77,33 @@ just build-off-chain
 just test-off-chain
 ```
 
-## contracts-library (beta)
+## Run a campaign
 
-The gift card is gated by a **Settings** instance from IOG's [contracts-library](https://github.com/input-output-hk/contracts-library): while its `pause_protocol` flag is `true`, no gift card can be redeemed. The Settings validator ships precompiled in `@contracts-library/meshjs`, so it isn't in `blueprint/plutus.json`. Drive it from the off-chain component, launching Settings before creating any gift card:
+One wallet (`MNEMONIC` in `off-chain/.env.local`) plays sponsor, member and fee
+key. On a local devnet (`just -f devnet/Justfile dev`) the faucet funds it.
 
 ```bash
-just -f off-chain/Justfile settings-init          # launch Settings (unpaused); saves settings.json
-just -f off-chain/Justfile create <name> <lovelace>
-just -f off-chain/Justfile pause                  # redeeming now fails
-just -f off-chain/Justfile unpause
-just -f off-chain/Justfile redeem <create-tx-hash>
+just -f off-chain/Justfile tokens            # mint demo LP_A, LP_B and REWARD
+just -f off-chain/Justfile launch            # Settings with the terms + fund the pot
+just -f off-chain/Justfile join A 2000000000 # reward reserved on chain
+just -f off-chain/Justfile dev               # status: terms, pot, positions
+just -f off-chain/Justfile exit              # LP back, reward vests, fee, refund
+just -f off-chain/Justfile claim             # claim what has vested
+just -f off-chain/Justfile set-rate A 3000000
+just -f off-chain/Justfile pause             # new joins stop; exits still work
+just -f off-chain/Justfile withdraw          # sponsor takes the unreserved budget
 ```
 
-The library is pre-release and not audited: its behavior and script hashes may change between v0.x versions.
+`just test` runs the whole campaign on a throwaway devnet in
+[`off-chain/src/contract.integration.test.ts`](off-chain/src/contract.integration.test.ts):
+launch, fund, join, an outsider's exit refused, the member's exit (vesting
+lock, fee, refund), claim, a rate change through Settings, pause refusing a
+join, and withdraw.
+
+The Settings and Linear Vesting validators come precompiled in
+`@contracts-library/meshjs`, so they are not in `blueprint/plutus.json`. The
+library is pre-release and not audited; its Aiken and npm versions are pinned
+together (v0.2.0).
 
 ## Devnet: Yaci DevKit
 
@@ -98,6 +112,13 @@ The `devnet/` directory runs a local throwaway chain via Yaci DevKit. `just test
 ```bash
 just test-integration
 ```
+
+On an Apple Silicon Mac without Rosetta, Yaci's default node (an Intel
+`cardano-node`) cannot start. Run its native node instead by adding
+`nodeMode=yano-only` to `~/.yaci-cli/devkit.properties`. Yano is pre-release:
+it can index a transaction under a different hash than the one submitted, so
+the off-chain code also counts a transaction as landed once its inputs are
+spent (`waitForBuilt` in `off-chain/src/node.ts`).
 
 ## Network
 

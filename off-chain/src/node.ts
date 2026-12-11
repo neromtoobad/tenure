@@ -9,8 +9,8 @@ import {
   YaciProvider,
 } from "@meshsdk/core";
 
-import { GiftCardContract } from "./contract.js";
-import { chainTime, ProtocolSettings, type SettingsDeployment } from "./settings.js";
+import { TenureContract } from "./contract.js";
+import { CampaignSettings, chainTime, type SettingsDeployment } from "./settings.js";
 
 // Node-only helpers: reading configuration from the environment, persisting the
 // Settings deployment, and wiring up a provider + wallet. Importing this in a
@@ -40,7 +40,7 @@ export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
   | { kind: "blockfrost"; url: string };
 
-export type GiftCardEnv = {
+export type TenureEnv = {
   network: Network;
   networkId: 0 | 1;
   provider: ProviderConfig;
@@ -48,7 +48,7 @@ export type GiftCardEnv = {
 };
 
 export type EnvResult =
-  | { ok: true; env: GiftCardEnv }
+  | { ok: true; env: TenureEnv }
   | { ok: false; missing: string[] };
 
 /**
@@ -126,7 +126,7 @@ export function createProvider(config: ProviderConfig): ChainProvider {
  * the latest block's time and slot.
  */
 export async function resolveNetwork(
-  env: GiftCardEnv,
+  env: TenureEnv,
   provider: ChainProvider,
 ): Promise<NetworkInput> {
   if (env.provider.kind !== "yaci") return env.network;
@@ -158,21 +158,20 @@ export async function resolveNetwork(
 }
 
 /**
- * Where the Settings deployment is persisted. It names public chain data (a
- * seed UTxO and a key hash), so committing it is safe; it is per network, and
- * a reset devnet needs a fresh `just settings-init`.
+ * A campaign as deployed: its Settings instance and Tenure's fee key. It names
+ * public chain data only (a seed UTxO and key hashes), so committing it is
+ * safe; it is per network, and a reset devnet needs a fresh launch.
  */
-export const DEPLOYMENT_FILE = "settings.json";
+export type CampaignDeployment = SettingsDeployment & { feeKey: string };
 
-export function loadDeployment(path = DEPLOYMENT_FILE): SettingsDeployment | null {
+export const DEPLOYMENT_FILE = "campaign.json";
+
+export function loadDeployment(path = DEPLOYMENT_FILE): CampaignDeployment | null {
   if (!existsSync(path)) return null;
-  return JSON.parse(readFileSync(path, "utf-8")) as SettingsDeployment;
+  return JSON.parse(readFileSync(path, "utf-8")) as CampaignDeployment;
 }
 
-export function saveDeployment(
-  deployment: SettingsDeployment,
-  path = DEPLOYMENT_FILE,
-): void {
+export function saveDeployment(deployment: CampaignDeployment, path = DEPLOYMENT_FILE): void {
   writeFileSync(path, `${JSON.stringify(deployment, null, 2)}\n`);
 }
 
@@ -180,7 +179,7 @@ export function saveDeployment(
  * Wire up a provider (Yaci devnet or Demeter, per the environment) and a
  * mnemonic-backed MeshWallet. The wallet is initialized and ready to use.
  */
-export async function createWalletFromEnv(env: GiftCardEnv): Promise<{
+export async function createWalletFromEnv(env: TenureEnv): Promise<{
   wallet: MeshWallet;
   provider: ChainProvider;
 }> {
@@ -200,31 +199,30 @@ export async function createWalletFromEnv(env: GiftCardEnv): Promise<{
 }
 
 /**
- * Wire up the provider, the wallet, the Settings instance in `deployment`, and
- * a GiftCardContract gated by it. Backend convenience; a frontend constructs
- * ProtocolSettings / GiftCardContract directly with its own wallet.
+ * Wire up the provider, the wallet, the campaign's Settings and a
+ * TenureContract bound to it. Backend convenience; a frontend constructs
+ * CampaignSettings / TenureContract directly with its own wallet.
  */
-export async function createGiftCardContractFromEnv(options: {
-  env: GiftCardEnv;
-  deployment: SettingsDeployment;
+export async function createTenureFromEnv(options: {
+  env: TenureEnv;
+  deployment: CampaignDeployment;
 }): Promise<{
-  contract: GiftCardContract;
-  settings: ProtocolSettings;
+  contract: TenureContract;
+  settings: CampaignSettings;
   wallet: MeshWallet;
   provider: ChainProvider;
 }> {
   const { env, deployment } = options;
   const { wallet, provider } = await createWalletFromEnv(env);
   const network = await resolveNetwork(env, provider);
-
-  const settings = new ProtocolSettings({ provider, wallet, network, deployment });
-  const contract = new GiftCardContract({
+  const settings = new CampaignSettings({ provider, wallet, network, deployment });
+  const contract = new TenureContract({
     provider,
     network,
     wallet,
     settings: settings.ref,
+    feeKey: deployment.feeKey,
   });
-
   return { contract, settings, wallet, provider };
 }
 
@@ -258,6 +256,33 @@ export async function waitForTx(
     await wait(2000);
   }
   throw new Error(`tx ${txHash} was not confirmed in time`);
+}
+
+/**
+ * Wait until a built transaction has landed: its hash is found, or every input
+ * it spends is gone from its address. The second test covers indexers that
+ * record a transaction under a hash of their own (seen on Yano, the pre-release
+ * native node Yaci DevKit runs in yano-only mode).
+ */
+export async function waitForBuilt(
+  provider: ChainProvider,
+  built: { txHash: string; inputs: readonly { txHash: string; outputIndex: number; address: string }[] },
+  timeoutMs = 180_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  const spent = async () => {
+    for (const i of built.inputs) {
+      const at = await provider.fetchAddressUTxOs(i.address);
+      if (at.some((u) => u.input.txHash === i.txHash && u.input.outputIndex === i.outputIndex)) return false;
+    }
+    return true;
+  };
+  while (Date.now() < deadline) {
+    const found = await provider.fetchUTxOs(built.txHash).then((u) => u.length > 0, () => false);
+    if (found || (await spent().catch(() => false))) return;
+    await wait(2000);
+  }
+  throw new Error(`tx ${built.txHash} was not confirmed in time`);
 }
 
 /**

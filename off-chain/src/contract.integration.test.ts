@@ -1,27 +1,33 @@
 import { existsSync } from "node:fs";
 
 import { config as loadDotenv } from "dotenv";
-import { MeshWallet, YaciProvider } from "@meshsdk/core";
+import {
+  type BuiltTx,
+  MeshWallet,
+  output,
+  pubKeyAddress,
+  serializeAddressObj,
+  TxBuilder,
+  YaciProvider,
+} from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
-import { GiftCardContract, hasBundledBlueprint } from "./contract.js";
-import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
-import type { BuiltTx } from "@meshsdk/core";
+import { hasBundledBlueprint, quantityOf, TenureContract } from "./contract.js";
+import { DEMO_NAMES, demoTerms, mintDemoTokens } from "./demo.js";
+import { resolveNetwork, waitForBuilt, waitUntil } from "./node.js";
+import { CampaignSettings, chainTime, launchCampaign, paymentKeyHash } from "./settings.js";
+import { unit } from "./terms.js";
 
-import { launchSettings, ProtocolSettings } from "./settings.js";
-
-// End-to-end integration test against a real local devnet (Yaci DevKit):
-// launch a Settings instance, lock a gift card, pause the protocol (redeeming
-// is then rejected), unpause it, and redeem. It is gated so it runs ONLY when a
-// devnet is available and the on-chain blueprint has been built:
+// End-to-end run of a Tenure campaign on a local Yaci devnet: a sponsor
+// launches a campaign and funds the pot, a member joins with LP tokens, an
+// outsider cannot exit for them, the member exits after the cliff (reward into
+// the library's vesting lock, fee to the fee key, the rest back to the
+// sponsor), claims what has vested, the sponsor retunes a rate and pauses
+// through Settings (new joins then fail) and withdraws the unreserved budget.
 //
-//   • INDEXER_URL — written to ../.env by `just -f devnet/Justfile dev`, or
-//     exported by the devnet component's ephemeral `just test`.
-//   • a bundled blueprint — produced by the on-chain `just build`.
-//
-// Otherwise it skips, so `just test` stays green with no devnet. This file ends
-// in `.test.ts`, so it is excluded from the library build (tsconfig) and never
-// reaches the importable package.
+// It runs only when a devnet is up (INDEXER_URL, written to ../.env by
+// `just -f devnet/Justfile dev`) and the blueprint is bundled; otherwise it
+// skips, so `just test` stays green without a devnet.
 
 for (const path of ["../.env", ".env.local", ".env"]) {
   if (existsSync(path)) loadDotenv({ path, override: false });
@@ -30,126 +36,160 @@ for (const path of ["../.env", ".env.local", ".env"]) {
 const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
 const adminUrl = (process.env.YACI_ADMIN_URL ?? "http://localhost:10000").trim();
 const canRun = indexerUrl !== "" && hasBundledBlueprint();
-
-// When set (by the end-to-end CI smoke test), a skip is a failure — but only
-// once a devnet is actually live (INDEXER_URL set). See the plain MeshJS
-// template's integration test for the reasoning.
 const requireDevnet = (process.env.CARDANO_INIT_REQUIRE_DEVNET ?? "").trim() !== "";
 
 if (requireDevnet && indexerUrl !== "" && !hasBundledBlueprint()) {
-  describe("GiftCard + Settings on a Yaci devnet", () => {
+  describe("Tenure on a Yaci devnet", () => {
     it("must run under CARDANO_INIT_REQUIRE_DEVNET (devnet is live)", () => {
-      throw new Error(
-        "Devnet is live but no bundled blueprint — build the on-chain component first.",
-      );
+      throw new Error("Devnet is live but no blueprint is bundled. Build the on-chain component first.");
     });
   });
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Sign a built transaction with its payer and submit it. Returns the tx hash. */
-async function signAndSubmit(built: BuiltTx): Promise<string> {
-  await built.sign();
-  await built.submit();
-  return built.txHash;
-}
-
-/** Poll `fn` until `ok(result)` or we run out of tries. */
-async function poll<T>(
-  fn: () => Promise<T>,
-  ok: (v: T) => boolean,
-  tries = 60,
-  ms = 1000,
-): Promise<T> {
+async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60): Promise<T> {
   let last!: T;
   for (let i = 0; i < tries; i++) {
     last = await fn();
     if (ok(last)) return last;
-    await wait(ms);
+    await wait(1000);
   }
-  throw new Error("timed out waiting for the devnet to reach the expected state");
+  throw new Error("timed out waiting for the devnet");
 }
 
-(canRun ? describe : describe.skip)("GiftCard + Settings on a Yaci devnet", () => {
-  it("redeems only while the protocol is not paused", async () => {
+(canRun ? describe : describe.skip)("Tenure on a Yaci devnet", () => {
+  it("runs a campaign from launch to withdraw", { timeout: 900_000 }, async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
 
-    // A fresh throwaway wallet — no seed phrase needed, the devnet faucet funds
-    // it. (brew() returns the mnemonic words; tolerate string or string[].)
-    const brewed = MeshWallet.brew();
-    const words = Array.isArray(brewed) ? brewed : String(brewed).split(" ");
-    const wallet = new MeshWallet({
-      networkId: 0,
-      fetcher: provider,
-      submitter: provider,
-      key: { type: "mnemonic", words },
-    });
-    await wallet.init();
-    const address = await wallet.getChangeAddress();
+    async function newWallet(): Promise<{ wallet: MeshWallet; address: string; key: string }> {
+      const brewed = MeshWallet.brew();
+      const words = Array.isArray(brewed) ? brewed : String(brewed).split(" ");
+      const wallet = new MeshWallet({ networkId: 0, fetcher: provider, submitter: provider, key: { type: "mnemonic", words } });
+      await wallet.init();
+      const address = await wallet.getChangeAddress();
+      await provider.addressTopup(address, "10");
+      await provider.addressTopup(address, "5000");
+      await poll(() => provider.fetchAddressUTxOs(address), (u) => u.length >= 2);
+      return { wallet, address, key: paymentKeyHash(address) };
+    }
 
-    // Fund from the faucet: a small UTxO usable as collateral + large ones to
-    // spend. NOTE: Yaci's topup amount is in ADA, not lovelace.
-    await provider.addressTopup(address, "10"); // collateral
-    await provider.addressTopup(address, "10000");
-    await provider.addressTopup(address, "10000");
-    await poll(
-      () => provider.fetchAddressUTxOs(address),
-      (utxos) => utxos.length >= 3,
-    );
-
-    const network = await resolveNetwork(
-      {
-        network: "preview",
-        networkId: 0,
-        provider: { kind: "yaci", url: indexerUrl, adminUrl },
-        mnemonic: words,
-      },
-      provider,
-    );
-    const settingsInput = { provider, wallet, network };
-
-    // Launch the Settings instance, unpaused.
-    const launch = await launchSettings({ ...settingsInput, applyDelay: 0 });
-    await waitForTx(provider, await signAndSubmit(launch.built));
-    const settings = new ProtocolSettings({ ...settingsInput, deployment: launch.deployment });
-    expect(await settings.read()).toEqual({ paused: false, pending: null });
-
-    const contract = new GiftCardContract({
-      provider,
-      network,
-      wallet,
-      settings: settings.ref,
-    });
-
-    const setPaused = async (paused: boolean) => {
-      const proposal = await settings.proposePaused(paused);
-      await waitForTx(provider, await signAndSubmit(proposal.built));
-      await waitUntil(provider, proposal.applyAfter);
-      await waitForTx(provider, await signAndSubmit(await settings.apply()));
-      expect(await settings.read()).toEqual({ paused, pending: null });
+    const send = async (built: BuiltTx, _address: string) => {
+      await built.sign();
+      await built.submit();
+      await waitForBuilt(provider, built);
+      return built.txHash;
     };
 
-    // Create: mint a unique token and lock 5 ADA at the redeem script address.
-    const create = await contract.createGiftCard("IntegrationGift", {
-      lovelace: 5_000_000n,
+    const sponsor = await newWallet();
+    const member = await newWallet();
+    const feeKey = "fe".repeat(28);
+    const network = await resolveNetwork(
+      { network: "preview", networkId: 0, provider: { kind: "yaci", url: indexerUrl, adminUrl }, mnemonic: [] },
+      provider,
+    );
+
+    // Sponsor mints test LP and reward tokens and hands the member some LP.
+    const minted = await mintDemoTokens({
+      provider,
+      network,
+      wallet: sponsor.wallet,
+      keyHash: sponsor.key,
+      lp: 10_000_000_000n,
+      reward: 1_000_000_000_000n,
     });
-    await create.sign();
-    await create.submit();
-    await waitForTx(provider, create.txHash);
-    const giftUtxo = await contract.getGiftCardUtxo(create.txHash);
-    expect(giftUtxo, "the create tx should produce a gift-card UTxO").toBeDefined();
+    await send(minted.built, sponsor.address);
+    const lpA = unit(minted.policyId, DEMO_NAMES.lpA);
+    const give = await new TxBuilder({ network, provider }).build(
+      [
+        output({
+          address: member.address,
+          value: [
+            { unit: "lovelace", quantity: "2000000" },
+            { unit: lpA, quantity: "5000000000" },
+          ],
+        }),
+      ],
+      { payer: sponsor.wallet },
+    );
+    await send(give, sponsor.address);
 
-    // Paused: the redeem validator rejects the spend (script evaluation fails).
-    await setPaused(true);
-    await expect(contract.redeemGiftCard(giftUtxo!)).rejects.toThrow();
+    // Launch: short cliff and vesting so the test runs in minutes.
+    const terms = {
+      ...demoTerms(sponsor.key, minted.policyId, await chainTime(provider)),
+      cliff: 10_000,
+      vestDuration: 120_000,
+      recoveryGrace: 60_000,
+    };
+    const launch = await launchCampaign({ provider, wallet: sponsor.wallet, network, terms, applyDelay: 0 });
+    await send(launch.built, sponsor.address);
+    const io = { provider, network, proposeTtlMs: 20_000 };
+    const settings = new CampaignSettings({ ...io, wallet: sponsor.wallet, deployment: launch.deployment });
+    expect((await settings.read()).terms).toEqual(terms);
 
-    // Unpaused: redeeming works again.
-    await setPaused(false);
-    const redeem = await contract.redeemGiftCard(giftUtxo!);
-    await redeem.sign();
-    await redeem.submit();
-    await waitForTx(provider, redeem.txHash);
-    expect(redeem.txHash).toMatch(/^[0-9a-f]{64}$/);
-  }, 600_000);
+    const tenure = (wallet: MeshWallet) =>
+      new TenureContract({ provider, network, wallet, settings: settings.ref, feeKey, joinTtlMs: 30_000 });
+    const asSponsor = tenure(sponsor.wallet);
+    const asMember = tenure(member.wallet);
+    const rewardUnit = unit(terms.rewardPolicy, terms.rewardName);
+    const potTotal = async () => (await asSponsor.pots()).reduce((s, u) => s + quantityOf(u, rewardUnit), 0n);
+
+    // Fund the pot in two UTxOs.
+    await send(await asSponsor.fund(terms, 100_000_000_000n, 2), sponsor.address);
+    expect(await potTotal()).toBe(100_000_000_000n);
+
+    // Join: the chain moves the full reward into the position.
+    const pool = terms.pools[0]!;
+    const joined = await asMember.join(terms, pool, 1_000_000_000n, member.key);
+    await send(joined.built, member.address);
+    const [position] = await asMember.positions();
+    expect(position?.datum).toEqual(joined.datum);
+    expect(quantityOf(position!.utxo, rewardUnit)).toBe(joined.datum.maxReward);
+    expect(await potTotal()).toBe(100_000_000_000n - joined.datum.maxReward);
+
+    // Nobody else can exit the member's position: the owner must sign.
+    await waitUntil(provider, joined.datum.since + terms.cliff + 2_000);
+    const stolen = await asSponsor.exit(position!.utxo);
+    await expect(send(stolen.built, sponsor.address)).rejects.toThrow();
+
+    // The member exits: reward vests, fee and refund are paid out.
+    const exited = await asMember.exit(position!.utxo);
+    await send(exited.built, member.address);
+    expect(exited.split.earned).toBeGreaterThan(0n);
+    expect(await asMember.positions()).toHaveLength(0);
+    const [lock] = await asMember.vestingLocks(member.key);
+    expect(lock?.datum.vesting[0]?.total).toBe(exited.split.net);
+    expect(lock?.datum.startTime).toBe(exited.now);
+    const feeAddress = serializeAddressObj(pubKeyAddress(feeKey), 0);
+    const feeOut = (await provider.fetchAddressUTxOs(feeAddress)).find((u) => quantityOf(u, rewardUnit) === exited.split.fee);
+    expect(feeOut).toBeDefined();
+    expect(quantityOf((await provider.fetchAddressUTxOs(member.address, lpA))[0]!, lpA)).toBeGreaterThan(0n);
+
+    // Claim what has vested so far.
+    await waitUntil(provider, exited.now + 30_000);
+    await send(await asMember.claim(lock!.utxo), member.address);
+    const claimed = (await provider.fetchAddressUTxOs(member.address, rewardUnit)).reduce((s, u) => s + quantityOf(u, rewardUnit), 0n);
+    expect(claimed).toBeGreaterThan(0n);
+    expect(claimed).toBeLessThan(exited.split.net);
+
+    // Retune a rate through Settings, with notice; then pause.
+    const retuned = { ...terms, pools: [{ ...pool, rate: 3_000_000n }, ...terms.pools.slice(1)] };
+    const propose = await settings.propose(retuned);
+    await send(propose.built, sponsor.address);
+    expect((await settings.read()).pending?.terms).toEqual(retuned);
+    await waitUntil(provider, propose.applyAfter);
+    await send(await settings.apply(), sponsor.address);
+    expect((await settings.read()).terms.pools[0]!.rate).toBe(3_000_000n);
+
+    const paused = { ...retuned, paused: true };
+    const proposePause = await settings.propose(paused);
+    await send(proposePause.built, sponsor.address);
+    await waitUntil(provider, proposePause.applyAfter);
+    await send(await settings.apply(), sponsor.address);
+    await expect(asMember.join(paused, paused.pools[0]!, 1_000_000_000n, member.key)).rejects.toThrow();
+
+    // The sponsor takes the unreserved budget back.
+    await send(await asSponsor.withdraw(paused, await asSponsor.pots()), sponsor.address);
+    expect(await potTotal()).toBe(0n);
+  });
 });

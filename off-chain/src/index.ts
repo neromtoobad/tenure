@@ -1,11 +1,12 @@
-// Library entry point. Re-exports the framework-agnostic core so the package
-// can be imported from a backend or a frontend:
+// Library entry point: the framework-agnostic core, importable from a backend
+// or a frontend:
 //
-//   import { GiftCardContract, ProtocolSettings } from "tenure-off-chain";
+//   import { TenureContract, CampaignSettings } from "tenure-off-chain";
 //
-// Node-only helpers (reading the blueprint from disk, building a wallet from
-// environment variables, persisting the Settings deployment) live behind the
-// "tenure-off-chain/node" subpath so they never reach a browser
-// bundle.
+// Node-only helpers (environment, wallet from a mnemonic, persisting the
+// campaign deployment) live behind "tenure-off-chain/node" so they never reach
+// a browser bundle.
 export * from "./contract.js";
 export * from "./settings.js";
+export * from "./terms.js";
+export * from "./demo.js";

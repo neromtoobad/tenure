@@ -30,3 +30,6 @@ Thumbs.db
 /devnet/.yaci-devnet.log
 /devnet/logs/
 /devnet/yaci-cli.history
+/off-chain/campaign.json
+/off-chain/logs/
+/off-chain/yaci-cli.history

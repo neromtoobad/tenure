@@ -1,5 +1,6 @@
-# Off-chain component (MeshJS + contracts-library, beta) — GiftCard gated by
-# the Settings protocol's pause flag
+# Off-chain component (MeshJS + contracts-library, beta): Tenure campaigns.
+# Terms live in a contracts-library Settings instance; exits pay into its
+# linear vesting validator.
 # Part of tenure
 #
 # @meshsdk/core is pinned exactly in package.json, within the Mesh 2 peer
@@ -26,35 +27,53 @@ build: _install
 test: _install
     @npm run --silent test
 
-# Status: the loaded blueprint, env readiness and the current Settings value.
+# Status: blueprint, env, the campaign's terms, pot and positions.
 dev: _install
     npm run start
 
-# Launch the Settings instance (pause_protocol = false), owned by your wallet's
-# key, and save it to settings.json. Gift cards are bound to it. <delay> is the
-# minimum ms between proposing a change and applying it.
-settings-init delay="0": _install
-    npx tsx src/cli.ts settings-init {{delay}}
+# The commands below submit to the local devnet when one is running
+# (INDEXER_URL in ../.env), else to Demeter (DEMETER_API_KEY). They need
+# MNEMONIC in .env.local; that one wallet plays sponsor, member and fee key.
 
-# Pause the protocol: propose pause_protocol = true, then apply it.
+# Mint demo LP_A, LP_B and REWARD tokens under your wallet's key.
+tokens: _install
+    npx tsx src/cli.ts tokens
+
+# Launch a campaign with demo terms (saved to campaign.json) and fund its pot
+# with <budget> reward units. <delay> is the notice (ms) a terms change needs.
+launch budget="1000000000000" delay="0": _install
+    npx tsx src/cli.ts launch {{budget}} {{delay}}
+
+# Add <amount> reward units to the pot, split over <utxos> UTxOs.
+fund amount utxos="1": _install
+    npx tsx src/cli.ts fund {{amount}} {{utxos}}
+
+# Join pool A or B with <amount> LP base units; the reward is reserved on chain.
+join pool amount: _install
+    npx tsx src/cli.ts join {{pool}} {{amount}}
+
+# Exit your oldest position: LP back, reward into vesting, fee, refund.
+exit: _install
+    npx tsx src/cli.ts exit
+
+# Claim what has vested from your vesting locks.
+claim: _install
+    npx tsx src/cli.ts claim
+
+# Propose and apply a new rate for pool A or B (waits out the notice).
+set-rate pool rate: _install
+    npx tsx src/cli.ts set-rate {{pool}} {{rate}}
+
+# Stop or reopen new joins. Exits always work.
 pause: _install
     npx tsx src/cli.ts pause
 
-# Unpause the protocol: propose pause_protocol = false, then apply it.
 unpause: _install
     npx tsx src/cli.ts unpause
 
-# Create a gift card: mint a token and lock <lovelace> at the script address.
-# Submits to the local devnet if one is running (INDEXER_URL in ../.env), else
-# to Demeter (needs DEMETER_API_KEY). Needs MNEMONIC either way — see
-# .env.example.
-create token lovelace: _install
-    npx tsx src/cli.ts create {{token}} {{lovelace}}
-
-# Redeem the gift card produced by the create transaction <txhash>. Fails while
-# the protocol is paused.
-redeem txhash: _install
-    npx tsx src/cli.ts redeem {{txhash}}
+# Take the unreserved budget back from the pot.
+withdraw: _install
+    npx tsx src/cli.ts withdraw
 
 clean:
     @rm -rf node_modules dist

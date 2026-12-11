@@ -3,7 +3,7 @@
 
 use cardano/address
 use cardano/assets.{add, from_asset, from_lovelace}
-use cardano/transaction.{Output, Transaction}
+use cardano/transaction.{Output, OutputReference, Transaction}
 use position
 use tenure/fixtures.{
   amount, day, exit_outputs, exit_tx, fee_bps, fee_key, join_tx, join_upper,
@@ -373,4 +373,16 @@ test exit_fails_two_positions_one_tx() fail {
     output_reference: fixtures.oref(2),
   }
   spend(d, Transaction { ..tx, inputs: [fixtures.position_input(d), second] })
+}
+
+// The off-chain code derives the same names (off-chain/src/terms.test.ts).
+test position_name_matches_off_chain() {
+  let other = OutputReference {
+    transaction_id: #"abababababababababababababababababababababababababababababababab",
+    output_index: 300,
+  }
+  and {
+    utils.position_name(seed()) == #"a2e5e227858e84f1a8f9b0c1246e6cbc9336d707d43ba43d0e1cb7c51c45f4c9",
+    utils.position_name(other) == #"98c4a4b5684c97aa8739d71fd193f330ad94f68c8690d72eb523eeba2f890fc0",
+  }
 }

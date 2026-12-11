@@ -171,6 +171,20 @@ block.
 | Propose / Apply | Settings UTxO | | | Settings continuation | sponsor |
 | Withdraw | pot UTxO(s) | Settings | | anywhere | sponsor |
 
+How the off-chain code (`off-chain/src/contract.ts`) fills these in:
+
+- **Join** is valid from the latest block's time until that time plus 120 s,
+  and the position starts (`since`) at that upper bound, so the reward is
+  never counted for time before the member joined. The position token is
+  named `blake2b_256(cbor(seed))`; a unit test on each side pins the same two
+  hashes.
+- **Exit** is valid from the latest block's time, which is the `now` the
+  validator reads; the vesting lock starts there.
+- **Min-ADA.** The Settings UTxO is launched with 5 ADA plus 0.5 ADA per
+  pool, because Propose and Apply keep its value while a pending change
+  doubles the datum. A position holds 3 ADA (returned on exit); pot, fee,
+  refund and vesting outputs hold 2 ADA.
+
 ## Invariants
 
 - **T1 Reserved means reserved.** A position always holds its `max_reward`; no
