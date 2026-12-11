@@ -115,5 +115,8 @@ export default defineConfig({
   plugins: [react(), nodePolyfills({ include: ["buffer", "crypto", "stream", "util", "events", "process"] }), chainGateway()],
   server: { port: 5178, strictPort: true },
   optimizeDeps: { esbuildOptions: { target: "es2022" } },
-  build: { target: "es2022" },
+  // Some of Mesh's CommonJS dependencies (@harmoniclabs/cbor) require each
+  // other in a cycle; strictRequires keeps their load order as in Node, or
+  // the production bundle fails with "Class extends value undefined".
+  build: { target: "es2022", commonjsOptions: { strictRequires: true } },
 });

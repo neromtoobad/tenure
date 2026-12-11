@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "functions": { "api/config.ts": { "includeFiles": "campaigns/**" } },
+  "rewrites": [
+    { "source": "/config.json", "destination": "/api/config" },
+    { "source": "/chain/:path(.*)", "destination": "/api/chain?path=:path" }
+  ]
+}

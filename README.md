@@ -136,6 +136,14 @@ button), otherwise Demeter for `CARDANO_NETWORK`. Put `DEMETER_API_KEY` in
 server and never reaches the browser. The default campaign for a network is
 read from `frontend/campaigns/<network>.json`.
 
+**Hosted on preprod:** https://tenure-ecru.vercel.app. On Vercel the same two
+gateway routes are serverless functions (`frontend/api/config.ts` and
+`frontend/api/chain.ts`, wired up in `frontend/vercel.json`), with
+`DEMETER_API_KEY` and `CARDANO_NETWORK` set as Vercel environment variables.
+To deploy from `frontend/`: `vercel build --prod && vercel deploy --prebuilt --prod`
+(the build runs locally because it needs the off-chain library built from the
+blueprint).
+
 ## Devnet: Yaci DevKit
 
 The `devnet/` directory runs a local throwaway chain via Yaci DevKit. `just test-integration` spins it up, runs an integration smoke test, and tears it down; `just -f devnet/Justfile dev` starts a persistent devnet that off-chain components connect to automatically (via `.env`).
