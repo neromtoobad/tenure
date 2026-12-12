@@ -103,6 +103,7 @@ test pot_join_fails_two_positions() fail {
     Transaction {
       ..tx,
       mint: from_asset(position_policy, position_token(), 1)
+        |> add(position_policy, fixtures.seat_token(), 1)
         |> add(position_policy, "other", 1),
     },
   )

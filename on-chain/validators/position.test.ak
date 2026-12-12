@@ -3,7 +3,10 @@
 
 use cardano/address
 use cardano/assets.{add, from_asset, from_lovelace}
-use cardano/transaction.{Output, OutputReference, Transaction}
+use cardano/transaction.{
+  InlineDatum, Input, Output, OutputReference, Transaction,
+}
+use contracts_library/vesting/types.{VestingDatum} as vesting_types
 use position
 use tenure/fixtures.{
   amount, day, exit_outputs, exit_tx, fee_bps, fee_key, join_tx, join_upper,
@@ -12,7 +15,7 @@ use tenure/fixtures.{
   settings_name, settings_policy, sponsor, stranger, t0, tagged_output, terms,
   vesting_hash, vesting_output,
 }
-use tenure/types.{Burn, CampaignTerms, Exit, Join, Pool, PositionDatum}
+use tenure/types.{Boost, Burn, CampaignTerms, Exit, Join, Pool, PositionDatum}
 use tenure/utils
 
 fn mint(tx: Transaction) -> Bool {
@@ -36,7 +39,7 @@ fn spend(d: PositionDatum, tx: Transaction) -> Bool {
     fee_key,
     fee_bps,
     Some(d),
-    Exit,
+    Exit { beneficiary: owner },
     fixtures.oref(1),
     tx,
   )
@@ -56,7 +59,12 @@ test join_ok() {
 test join_reserves_thirty_days_of_reward() {
   // 1 000 LP at 1 000 000 per million LP per day, for 30 days less 60 s.
   let d = position_datum(join_upper)
-  d.max_reward == utils.reward_for(amount, 1_000_000, 30 * day - 60_000) && d.max_reward == 29_999_305_555
+  d.max_reward == utils.reward_for(
+    amount,
+    1_000_000,
+    terms().boosts,
+    30 * day - 60_000,
+  )
 }
 
 test join_other_pool_at_its_own_rate() {
@@ -64,7 +72,12 @@ test join_other_pool_at_its_own_rate() {
     ..position_datum(join_upper),
     pool_name: lp_b,
     rate: 2_000_000,
-    max_reward: utils.reward_for(amount, 2_000_000, 30 * day - 60_000),
+    max_reward: utils.reward_for(
+      amount,
+      2_000_000,
+      terms().boosts,
+      30 * day - 60_000,
+    ),
   }
   let value = from_lovelace(2_000_000)
     |> add(lp_policy, lp_b, amount)
@@ -83,7 +96,7 @@ test join_fails_rate_above_listed() fail {
   let d = PositionDatum { ..position_datum(join_upper), rate: 5_000_000 }
   let d = PositionDatum {
     ..d,
-    max_reward: utils.reward_for(amount, 5_000_000, d.end - d.since),
+    max_reward: utils.reward_for(amount, 5_000_000, d.boosts, d.end - d.since),
   }
   mint(join_tx(d, position_output(d, position_value(d)), terms()))
 }
@@ -137,7 +150,7 @@ test join_fails_below_minimum() fail {
   let d = PositionDatum { ..position_datum(join_upper), amount: 99 }
   let d = PositionDatum {
     ..d,
-    max_reward: utils.reward_for(99, 1_000_000, d.end - d.since),
+    max_reward: utils.reward_for(99, 1_000_000, d.boosts, d.end - d.since),
   }
   mint(join_tx(d, position_output(d, position_value(d)), terms()))
 }
@@ -153,9 +166,9 @@ test join_fails_with_other_sponsor() fail {
   mint(join_tx(d, position_output(d, position_value(d)), terms()))
 }
 
-test join_fails_without_owner_signature() fail {
-  let tx = Transaction { ..honest_join(), extra_signatories: [stranger] }
-  mint(tx)
+test join_needs_no_signature() {
+  // The seat, not a key in the datum, says who may exit.
+  mint(Transaction { ..honest_join(), extra_signatories: [] })
 }
 
 test join_fails_without_settings() fail {
@@ -166,7 +179,8 @@ test join_fails_minting_two() fail {
   mint(
     Transaction {
       ..honest_join(),
-      mint: from_asset(position_policy, position_token(), 2),
+      mint: from_asset(position_policy, position_token(), 2)
+        |> add(position_policy, fixtures.seat_token(), 1),
     },
   )
 }
@@ -195,7 +209,8 @@ test burn_ok() {
     position_policy,
     Transaction {
       ..transaction.placeholder,
-      mint: from_asset(position_policy, position_token(), -1),
+      mint: from_asset(position_policy, position_token(), -1)
+        |> add(position_policy, fixtures.seat_token(), -1),
     },
   )
 }
@@ -228,10 +243,10 @@ test exit_half_way() {
 }
 
 test exit_half_way_pays_what_was_stayed() {
-  // 15 days of 1e9 a day: 15e9 earned, 2% fee, half the reservation back.
+  // 15 days of 1e9 a day, the last 5 at 1.5x: 17.5e9 earned, 2% fee.
   let d = position_datum(join_upper)
   let earned = utils.earned(d, join_upper + 15 * day)
-  earned == 15_000_000_000 && earned * fee_bps / 10_000 == 300_000_000
+  earned == 17_500_000_000 && earned * fee_bps / 10_000 == 350_000_000
 }
 
 test exit_before_cliff_pays_nothing() {
@@ -253,14 +268,15 @@ test exit_even_while_paused() {
   honest_exit(join_upper + 5 * day)
 }
 
-test exit_fails_without_owner() fail {
+test exit_fails_without_burning_seat() fail {
+  // Without the seat nobody may exit, the joiner's key included.
   let d = position_datum(join_upper)
   let now = join_upper + 15 * day
   spend(
     d,
     Transaction {
       ..exit_tx(d, now, exit_outputs(d, now)),
-      extra_signatories: [stranger],
+      mint: from_asset(position_policy, position_token(), -1),
     },
   )
 }
@@ -288,7 +304,7 @@ test exit_fails_paying_reward_straight_to_wallet() fail {
   expect [lp, _vest, fee, refund] = exit_outputs(d, now)
   spend(
     d,
-    exit_tx(d, now, [lp, tagged_output(owner, 14_700_000_000), fee, refund]),
+    exit_tx(d, now, [lp, tagged_output(owner, 17_150_000_000), fee, refund]),
   )
 }
 
@@ -302,7 +318,7 @@ test exit_fails_vesting_shorter_than_terms() fail {
     exit_tx(
       d,
       now,
-      [lp, vesting_output(quick, now, 14_700_000_000), fee, refund],
+      [lp, vesting_output(quick, now, 17_150_000_000), fee, refund],
     ),
   )
 }
@@ -382,8 +398,10 @@ test position_name_matches_off_chain() {
     output_index: 300,
   }
   and {
-    utils.position_name(seed()) == #"a2e5e227858e84f1a8f9b0c1246e6cbc9336d707d43ba43d0e1cb7c51c45f4c9",
-    utils.position_name(other) == #"98c4a4b5684c97aa8739d71fd193f330ad94f68c8690d72eb523eeba2f890fc0",
+    utils.position_id(seed()) == #"c8e6190438a19f746cd5f54280afe11004c93806d2b87792201eb680",
+    utils.position_id(other) == #"a0c7a793fbab5aabe3d51480dc113745583bedebd0a9bbb976ba0a49",
+    utils.state_name(utils.position_id(seed())) == #"00c8e6190438a19f746cd5f54280afe11004c93806d2b87792201eb680",
+    utils.seat_name(utils.position_id(seed())) == #"01c8e6190438a19f746cd5f54280afe11004c93806d2b87792201eb680",
   }
 }
 
@@ -400,7 +418,7 @@ fn join_under(t: CampaignTerms, d: PositionDatum) -> Transaction {
 fn repriced(d: PositionDatum) -> PositionDatum {
   PositionDatum {
     ..d,
-    max_reward: utils.reward_for(d.amount, d.rate, d.end - d.since),
+    max_reward: utils.reward_for(d.amount, d.rate, d.boosts, d.end - d.since),
   }
 }
 
@@ -426,7 +444,7 @@ test join_fails_with_reference_script() fail {
 }
 
 test join_fails_with_other_reward_policy() fail {
-  let other = #"abababababababababababababababababababababababababababab"
+  let other = #"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
   let d = PositionDatum { ..position_datum(join_upper), reward_policy: other }
   mint(join_under(terms(), d))
 }
@@ -582,5 +600,301 @@ test exit_fails_untagged_refund() fail {
       now,
       [lp, vest, fee, Output { ..refund, datum: transaction.NoDatum }],
     ),
+  )
+}
+
+// ------------------------------------------------------- loyalty curve
+
+/// The standard terms with another curve, and a position that copies it.
+fn on_curve(boosts: List<Boost>) -> (CampaignTerms, PositionDatum) {
+  let t = CampaignTerms { ..terms(), boosts }
+  let d = PositionDatum {
+    ..position_datum(join_upper),
+    boosts,
+    max_reward: utils.reward_for(amount, 1_000_000, boosts, t.end - join_upper),
+  }
+  (t, d)
+}
+
+test curve_pays_more_for_staying() {
+  // Day 10 at 1x, then 1.5x: 10 days earn 10e9, 20 days earn 25e9, the
+  // whole 30 days 45e9 (less the 60 s before the start).
+  let d = position_datum(join_upper)
+  and {
+    utils.earned(d, join_upper + 10 * day) == 10_000_000_000,
+    utils.earned(d, join_upper + 20 * day) == 25_000_000_000,
+    d.max_reward == utils.reward_for(
+      amount,
+      1_000_000,
+      terms().boosts,
+      30 * day - 60_000,
+    ),
+    d.max_reward == 44_998_611_111,
+  }
+}
+
+test join_reserves_the_top_of_the_curve() {
+  // A flat reservation would run out before the boosted days are paid.
+  let d = position_datum(join_upper)
+  d.max_reward > utils.reward_for(amount, 1_000_000, [], 30 * day - 60_000) && mint(
+    honest_join(),
+  )
+}
+
+test join_flat_campaign_ok() {
+  let (t, d) = on_curve([])
+  mint(join_under(t, d))
+}
+
+test join_fails_with_curve_not_copied() fail {
+  // A position that leaves the curve out of its datum.
+  let (_, d) = on_curve([])
+  mint(join_under(terms(), d))
+}
+
+test join_fails_on_falling_curve() fail {
+  let (t, d) = on_curve([Boost(5 * day, 20_000), Boost(10 * day, 15_000)])
+  mint(join_under(t, d))
+}
+
+test join_fails_on_curve_below_one() fail {
+  let (t, d) = on_curve([Boost(5 * day, 9_999)])
+  mint(join_under(t, d))
+}
+
+test join_fails_on_steps_out_of_order() fail {
+  let (t, d) = on_curve([Boost(10 * day, 15_000), Boost(5 * day, 20_000)])
+  mint(join_under(t, d))
+}
+
+test join_fails_on_step_at_zero() fail {
+  let (t, d) = on_curve([Boost(0, 15_000)])
+  mint(join_under(t, d))
+}
+
+test join_fails_on_too_many_steps() fail {
+  let (t, d) = on_curve(
+    [
+      Boost(day, 11_000),
+      Boost(2 * day, 12_000),
+      Boost(3 * day, 13_000),
+      Boost(4 * day, 14_000),
+      Boost(5 * day, 15_000),
+    ],
+  )
+  mint(join_under(t, d))
+}
+
+test join_four_steps_ok() {
+  let (t, d) = on_curve(
+    [
+      Boost(day, 11_000),
+      Boost(2 * day, 12_000),
+      Boost(3 * day, 13_000),
+      Boost(4 * day, 14_000),
+    ],
+  )
+  mint(join_under(t, d))
+}
+
+test exit_on_the_curve_pays_the_boost() {
+  // Leaving on day 25: 10 days at 1x, 10 at 1.5x, 5 at 2x = 35e9.
+  let d = position_datum(join_upper)
+  let now = join_upper + 25 * day
+  utils.earned(d, now) == 35_000_000_000 && spend(
+    d,
+    exit_tx(d, now, exit_outputs(d, now)),
+  )
+}
+
+test exit_fails_paying_flat_rate_on_curve() fail {
+  // Vesting only the flat-rate reward and refunding the boost to the sponsor.
+  let d = position_datum(join_upper)
+  let now = join_upper + 25 * day
+  let flat = PositionDatum { ..d, boosts: [] }
+  spend(d, exit_tx(d, now, exit_outputs(flat, now)))
+}
+
+// ------------------------------------------------------------- seats
+
+test join_fails_with_seat_inside_position() fail {
+  // A seat locked in the position could never come out to exit it.
+  let d = position_datum(join_upper)
+  let value = position_value(d)
+    |> add(position_policy, fixtures.seat_token(), 1)
+  mint(join_tx(d, position_output(d, value), terms()))
+}
+
+test join_fails_without_seat() fail {
+  mint(
+    Transaction {
+      ..honest_join(),
+      mint: from_asset(position_policy, position_token(), 1),
+    },
+  )
+}
+
+test join_fails_with_two_seats() fail {
+  mint(
+    Transaction {
+      ..honest_join(),
+      mint: from_asset(position_policy, position_token(), 1)
+        |> add(position_policy, fixtures.seat_token(), 2),
+    },
+  )
+}
+
+test join_fails_seat_of_another_position() fail {
+  let other = utils.seat_name(utils.position_id(fixtures.oref(7)))
+  mint(
+    Transaction {
+      ..honest_join(),
+      mint: from_asset(position_policy, position_token(), 1)
+        |> add(position_policy, other, 1),
+    },
+  )
+}
+
+/// An exit by whoever holds the seat now, vesting to them.
+fn exit_by(holder: ByteArray, now: Int) -> Transaction {
+  let d = position_datum(join_upper)
+  expect [_, vest, fee, refund] = exit_outputs(d, now)
+  let lock = when vest.datum is {
+    InlineDatum(raw) -> {
+      expect v: VestingDatum = raw
+      VestingDatum { ..v, beneficiary: address.VerificationKey(holder) }
+    }
+    _ -> fail
+  }
+  let lp_back = Output {
+    address: address.from_verification_key(holder),
+    value: from_lovelace(2_000_000) |> add(lp_policy, lp_a, amount),
+    datum: transaction.NoDatum,
+    reference_script: None,
+  }
+  let seat = Input {
+    output_reference: fixtures.oref(2),
+    output: Output {
+      ..fixtures.seat_output(),
+      address: address.from_verification_key(holder),
+    },
+  }
+  Transaction {
+    ..exit_tx(
+      d,
+      now,
+      [lp_back, Output { ..vest, datum: InlineDatum(lock) }, fee, refund],
+    ),
+    inputs: [fixtures.position_input(d), seat],
+    extra_signatories: [holder],
+  }
+}
+
+fn spend_for(d: PositionDatum, beneficiary: ByteArray, tx: Transaction) -> Bool {
+  position.position.spend(
+    settings_policy,
+    settings_name,
+    vesting_hash,
+    fee_key,
+    fee_bps,
+    Some(d),
+    Exit { beneficiary },
+    fixtures.oref(1),
+    tx,
+  )
+}
+
+test exit_by_seat_buyer() {
+  // The member sold the seat: the buyer exits and the reward vests to them.
+  let d = position_datum(join_upper)
+  spend_for(d, stranger, exit_by(stranger, join_upper + 15 * day))
+}
+
+test exit_fails_vesting_to_other_than_named() fail {
+  // The buyer exits naming themselves, but the lock still pays the joiner.
+  let d = position_datum(join_upper)
+  let now = join_upper + 15 * day
+  spend_for(d, stranger, exit_tx(d, now, exit_outputs(d, now)))
+}
+
+test exit_fails_burning_another_seat() fail {
+  let d = position_datum(join_upper)
+  let now = join_upper + 15 * day
+  let other = utils.seat_name(utils.position_id(fixtures.oref(7)))
+  spend(
+    d,
+    Transaction {
+      ..exit_tx(d, now, exit_outputs(d, now)),
+      mint: from_asset(position_policy, position_token(), -1)
+        |> add(position_policy, other, -1),
+    },
+  )
+}
+
+fn burn(minted: assets.Assets) -> Bool {
+  position.position.mint(
+    settings_policy,
+    settings_name,
+    vesting_hash,
+    fee_key,
+    fee_bps,
+    Burn,
+    position_policy,
+    Transaction { ..transaction.placeholder, mint: minted },
+  )
+}
+
+test burn_fails_seat_alone() fail {
+  // Throwing a seat away would strand its position.
+  burn(from_asset(position_policy, fixtures.seat_token(), -1))
+}
+
+test burn_fails_state_alone() fail {
+  burn(from_asset(position_policy, position_token(), -1))
+}
+
+test burn_fails_unknown_name() fail {
+  burn(from_asset(position_policy, "junk", -1))
+}
+
+test burn_fails_two_of_a_pair() fail {
+  burn(
+    from_asset(position_policy, position_token(), -2)
+      |> add(position_policy, fixtures.seat_token(), -2),
+  )
+}
+
+test burn_two_pairs_ok() {
+  let id = utils.position_id(fixtures.oref(7))
+  burn(
+    from_asset(position_policy, position_token(), -1)
+      |> add(position_policy, fixtures.seat_token(), -1)
+      |> add(position_policy, utils.state_name(id), -1)
+      |> add(position_policy, utils.seat_name(id), -1),
+  )
+}
+
+test join_fails_minting_a_stray_token_for_state() fail {
+  // Mints a seat and some other token, and claims a state token it did not
+  // mint for the position.
+  mint(
+    Transaction {
+      ..honest_join(),
+      mint: from_asset(position_policy, #"00ff", 1)
+        |> add(position_policy, fixtures.seat_token(), 1),
+    },
+  )
+}
+
+test exit_fails_burning_only_the_seat() fail {
+  // The state token must burn too, or the position would live on empty.
+  let d = position_datum(join_upper)
+  let now = join_upper + 15 * day
+  spend(
+    d,
+    Transaction {
+      ..exit_tx(d, now, exit_outputs(d, now)),
+      mint: from_asset(position_policy, fixtures.seat_token(), -1),
+    },
   )
 }

@@ -11,8 +11,8 @@ use cardano/transaction.{
 }
 use contracts_library/settings/types.{SettingsDatum}
 use contracts_library/vesting/types.{VestedAsset, VestingDatum} as vesting_types
-use tenure/types.{CampaignSettings,
-  CampaignTerms, Pool, PositionDatum} as tenure_types
+use tenure/types.{Boost,
+  CampaignSettings, CampaignTerms, Pool, PositionDatum} as tenure_types
 use tenure/utils
 
 pub const settings_policy =
@@ -66,6 +66,8 @@ pub fn terms() -> CampaignTerms {
     reward_name,
     pools: [Pool(lp_policy, lp_a, 1_000_000), Pool(lp_policy, lp_b, 2_000_000)],
     min_amount: 100,
+    // 1x for ten days, 1.5x from day 10, 2x from day 20.
+    boosts: [Boost(10 * day, 15_000), Boost(20 * day, 20_000)],
     cliff: day,
     vest_duration: 30 * day,
     recovery_grace: 7 * day,
@@ -141,15 +143,30 @@ pub fn seed() -> OutputReference {
   oref(0)
 }
 
+/// The standard position's state token, which stays inside it.
 pub fn position_token() -> ByteArray {
-  utils.position_name(seed())
+  utils.state_name(utils.position_id(seed()))
+}
+
+/// The standard position's seat token, which the member holds.
+pub fn seat_token() -> ByteArray {
+  utils.seat_name(utils.position_id(seed()))
+}
+
+/// Where the member keeps the seat.
+pub fn seat_output() -> Output {
+  Output {
+    address: address.from_verification_key(owner),
+    value: from_lovelace(1_500_000) |> add(position_policy, seat_token(), 1),
+    datum: NoDatum,
+    reference_script: None,
+  }
 }
 
 /// A position joining LP_A at `since` under the standard terms.
 pub fn position_datum(since: Int) -> PositionDatum {
   let t = terms()
   PositionDatum {
-    owner,
     sponsor,
     pool_policy: lp_policy,
     pool_name: lp_a,
@@ -157,12 +174,13 @@ pub fn position_datum(since: Int) -> PositionDatum {
     reward_policy,
     reward_name,
     rate: 1_000_000,
+    boosts: t.boosts,
     since,
     end: t.end,
     cliff: t.cliff,
     vest_duration: t.vest_duration,
     recovery_grace: t.recovery_grace,
-    max_reward: utils.reward_for(amount, 1_000_000, t.end - since),
+    max_reward: utils.reward_for(amount, 1_000_000, t.boosts, t.end - since),
   }
 }
 
@@ -187,7 +205,7 @@ pub fn position_output(d: PositionDatum, value: Assets) -> Output {
 /// upper bound.
 pub const join_upper = t0 + 60_000
 
-pub fn join_tx(d: PositionDatum, out: Output, settings: CampaignTerms) {
+pub fn join_tx(_d: PositionDatum, out: Output, settings: CampaignTerms) {
   Transaction {
     ..placeholder,
     inputs: [
@@ -198,10 +216,11 @@ pub fn join_tx(d: PositionDatum, out: Output, settings: CampaignTerms) {
       ),
     ],
     reference_inputs: [settings_input(settings)],
-    outputs: [out],
-    mint: from_asset(position_policy, position_token(), 1),
+    outputs: [out, seat_output()],
+    mint: from_asset(position_policy, position_token(), 1)
+      |> add(position_policy, seat_token(), 1),
     validity_range: range(t0, join_upper),
-    extra_signatories: [d.owner],
+    extra_signatories: [],
   }
 }
 
@@ -214,7 +233,7 @@ pub fn position_input(d: PositionDatum) -> Input {
 
 pub fn vesting_output(d: PositionDatum, now: Int, net: Int) -> Output {
   let lock = VestingDatum {
-    beneficiary: address.VerificationKey(d.owner),
+    beneficiary: address.VerificationKey(owner),
     locker: address.VerificationKey(d.sponsor),
     vesting: [VestedAsset(d.reward_policy, d.reward_name, net)],
     start_time: now,
@@ -247,7 +266,7 @@ pub fn exit_outputs(d: PositionDatum, now: Int) -> List<Output> {
   let net = earned - fee
   let refund = d.max_reward - earned
   let lp_back = Output {
-    address: address.from_verification_key(d.owner),
+    address: address.from_verification_key(owner),
     value: from_lovelace(2_000_000) |> add(d.pool_policy, d.pool_name, d.amount),
     datum: NoDatum,
     reference_script: None,
@@ -263,12 +282,18 @@ pub fn exit_outputs(d: PositionDatum, now: Int) -> List<Output> {
 pub fn exit_tx(d: PositionDatum, now: Int, outputs: List<Output>) -> Transaction {
   Transaction {
     ..placeholder,
-    inputs: [position_input(d)],
+    inputs: [position_input(d), seat_input()],
     outputs,
-    mint: from_asset(position_policy, position_token(), -1),
+    mint: from_asset(position_policy, position_token(), -1)
+      |> add(position_policy, seat_token(), -1),
     validity_range: range(now, now + 60_000),
-    extra_signatories: [d.owner],
+    extra_signatories: [owner],
   }
+}
+
+/// The member's wallet UTxO holding the seat.
+pub fn seat_input() -> Input {
+  Input { output_reference: oref(2), output: seat_output() }
 }
 
 /// A pot UTxO holding `budget` of the reward token.

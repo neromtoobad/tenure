@@ -24,6 +24,15 @@ EXTRA = [
     ("validators/position.ak", "let fee = earned * fee_bps / 10_000", "let fee = 0"),
     ("validators/position.ak", "let now = utils.lower_bound(tx)", "let now = utils.upper_bound(tx)"),
     ("validators/position.ak", "let ub = utils.upper_bound(tx)", "let ub = utils.lower_bound(tx)"),
+    # Loyalty curve.
+    ("lib/tenure/utils.ak", "( step.bps - previous ) * ( duration - step.after )", "0"),
+    ("lib/tenure/utils.ak", "if duration > step.after {", "if True {"),
+    ("lib/tenure/utils.ak", "(list.length(boosts) <= max_boosts, 0, 10_000)", "(True, 0, 10_000)"),
+    ("lib/tenure/utils.ak", "ok && step.after > last_after && step.bps >= last_bps", "ok && step.bps >= last_bps"),
+    ("lib/tenure/utils.ak", "ok && step.after > last_after && step.bps >= last_bps", "ok && step.after > last_after"),
+    # Seats: tokens burn only in pairs.
+    ("validators/position.ak", "Some(other) -> ok && quantity(other) == Some(-1)", "Some(other) -> ok"),
+    ("validators/position.ak", "None -> False", "None -> ok"),
 ]
 
 

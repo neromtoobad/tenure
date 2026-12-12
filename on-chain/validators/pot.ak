@@ -4,6 +4,7 @@
 
 use aiken/collection/dict
 use aiken/collection/list
+use cardano/address.{Script}
 use cardano/assets.{AssetName, PolicyId, flatten, quantity_of, tokens}
 use cardano/transaction.{InlineDatum, OutputReference, Transaction, find_input}
 use tenure/types.{PositionDatum, PotJoin, PotRedeemer, Withdraw}
@@ -24,10 +25,13 @@ validator pot(
     let own_address = own_input.output.address
     when redeemer is {
       PotJoin -> {
-        expect [Pair(_, 1)] = dict.to_pairs(tokens(tx.mint, position_policy))
+        // A join mints exactly a state token and a seat token. The position
+        // policy then checks the one output at its address.
+        expect [Pair(_, 1),
+              Pair(_, 1)] = dict.to_pairs(tokens(tx.mint, position_policy))
         expect [position_out] = list.filter(
           tx.outputs,
-          fn(o) { !dict.is_empty(tokens(o.value, position_policy)) },
+          fn(o) { o.address.payment_credential == Script(position_policy) },
         )
         expect InlineDatum(raw) = position_out.datum
         expect position: PositionDatum = raw
