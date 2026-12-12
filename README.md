@@ -126,11 +126,13 @@ Each invariant and each attack in the threat model has a test that tries it.
 Unit tests are in `on-chain/validators/position.test.ak` and `pot.test.ak`,
 property tests (generated inputs, a new seed every run) in
 `on-chain/validators/properties.test.ak`, and the devnet end-to-end test in
-`off-chain/src/contract.integration.test.ts` submits real transactions:
+`off-chain/src/contract.integration.test.ts` runs real transactions on a Yaci
+devnet, including three balanced cheating exits that the position validator
+fails when the devnet evaluates them:
 
 | Invariant or attack | Tests |
 |---|---|
-| T1 Reserved means reserved | `join_fails_underfunded`, `join_fails_inflated_max_reward`, `prop_earned_never_exceeds_reserved`; devnet: the sponsor's exit of a member's position is rejected by the node |
+| T1 Reserved means reserved | `join_fails_underfunded`, `join_fails_inflated_max_reward`, `prop_earned_never_exceeds_reserved`; devnet: the sponsor's exit of a member's position is refused |
 | T2 No backdating | `join_fails_backdated` |
 | T3 No more than promised | `exit_fails_claiming_more_than_earned`, `exit_after_end_is_capped`, `prop_exit_split_conserves_reward`, `prop_splitting_a_stay_never_pays_more` |
 | T4 Exit is always open | `exit_even_while_paused`, `prop_honest_exit_always_accepted` |
@@ -144,7 +146,7 @@ property tests (generated inputs, a new seed every run) in
 | Someone else's exit | `exit_fails_without_owner`; devnet as in T1 |
 | Keeping the position token | `exit_fails_keeping_token` |
 | Paying before the cliff | `exit_before_cliff_pays_nothing`, `prop_nothing_before_the_cliff` |
-| Skipping the fee or the sponsor's refund | `exit_fails_skipping_fee`, `exit_fails_untagged_fee`, `exit_fails_keeping_sponsor_refund`, `exit_fails_short_refund`, `prop_short_refund_always_refused` |
+| Skipping the fee or the sponsor's refund | devnet: three cheating exits; `exit_fails_skipping_fee`, `exit_fails_untagged_fee`, `exit_fails_keeping_sponsor_refund`, `exit_fails_short_refund`, `prop_short_refund_always_refused` |
 | Paying the member outside vesting, or short | `exit_fails_without_vesting_lock`, `exit_fails_paying_reward_straight_to_wallet`, `prop_short_member_always_refused` |
 | Sponsor withdrawing from the pot | `pot_withdraw_by_sponsor`, `pot_withdraw_fails_by_stranger`, `pot_withdraw_fails_without_settings` |
 

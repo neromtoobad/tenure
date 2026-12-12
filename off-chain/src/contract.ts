@@ -388,13 +388,20 @@ export class TenureContract {
    * Leave: burn the position token, take the LP back, vest the reward for the
    * time stayed, pay the fee and return the rest to the sponsor.
    */
-  async exit(position: UTxO): Promise<{ built: BuiltTx; split: ReturnType<typeof exitSplit>; now: number }> {
+  async exit(
+    position: UTxO,
+    /**
+     * Tests only: replace parts of the split to build a dishonest exit (skip
+     * the fee, short the sponsor) that the validator must refuse on chain.
+     */
+    tamper?: Partial<ReturnType<typeof exitSplit>>,
+  ): Promise<{ built: BuiltTx; split: ReturnType<typeof exitSplit>; now: number }> {
     const d = positionFromCbor(position.output.plutusData!);
     const token = position.output.amount.find((a) => a.unit.startsWith(this.positionPolicy));
     if (!token) throw new Error("Not a Tenure position");
     const tokenName = token.unit.slice(56);
     const now = await this.now();
-    const split = exitSplit(d, now, FEE_BPS);
+    const split = { ...exitSplit(d, now, FEE_BPS), ...tamper };
     const rewardUnit = unit(d.rewardPolicy, d.rewardName);
     const tag = outRefData(position.input.txHash, position.input.outputIndex);
 

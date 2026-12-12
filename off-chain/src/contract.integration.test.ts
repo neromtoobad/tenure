@@ -151,6 +151,24 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
     const stolen = await asSponsor.exit(position!.utxo);
     await expect(send(stolen.built, sponsor.address)).rejects.toThrow();
 
+    // Cheating exits, built by hand and balanced, fail the validator: the
+    // member keeps the fee, takes one unit of the sponsor's refund, or claims
+    // the whole reservation early. The position is untouched afterwards.
+    const honest = (await asMember.exit(position!.utxo)).split;
+    const cheats = {
+      "keeps the fee": { fee: 0n, net: honest.net + honest.fee },
+      "shorts the sponsor by one unit": { refund: honest.refund - 1n, net: honest.net + 1n },
+      "claims the whole reservation": { refund: 0n, net: honest.net + honest.refund },
+    };
+    for (const [name, tamper] of Object.entries(cheats)) {
+      const attempt = async () => send((await asMember.exit(position!.utxo, tamper)).built, member.address);
+      // Refused by the position validator itself, not by balancing or fees.
+      const refused = await attempt().then(() => "", (e: unknown) => String(e));
+      expect(refused, `exit that ${name}`).toMatch(/script evaluation failed/);
+      expect(refused, `exit that ${name}`).toContain(asMember.positionPolicy);
+    }
+    expect(await asMember.positions()).toHaveLength(1);
+
     // The member exits: reward vests, fee and refund are paid out.
     const exited = await asMember.exit(position!.utxo);
     await send(exited.built, member.address);
