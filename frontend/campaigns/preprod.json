@@ -1,0 +1,10 @@
+{
+  "seedUtxo": {
+    "txHash": "b7179035a24e1f8b63ec6debff95d41f0da56a08d9672ce8faf892ba68343a8a",
+    "outputIndex": 0
+  },
+  "authKeyHash": "9dcc7a6dee4c19e385251b78e092ed6a74a4446835a14ebf72905810",
+  "applyDelay": 300000,
+  "feeKey": "9dcc7a6dee4c19e385251b78e092ed6a74a4446835a14ebf72905810",
+  "sponsorAddress": "addr_test1qzwuc7ndaexpncu9y5dh3cyja448ffzydq66zn4lw2g9syrepdjrkqq90n4t686cparunxgywpjuhyyugqjw6gf4puesunnr05"
+}

@@ -31,6 +31,57 @@ people who join after it: a position keeps the terms it joined at.
 Built with [cardano-init](https://github.com/input-output-hk/cardano-init) for
 the Cardano DevX Hackathon (10–13 December 2026).
 
+## Deployed on preprod
+
+A live demo campaign runs on preprod, and the hosted app reads it:
+https://tenure-ecru.vercel.app. Its deployment record is
+[`frontend/campaigns/preprod.json`](frontend/campaigns/preprod.json).
+
+| What | Script address or policy ID |
+|---|---|
+| Position validator (locked LP and each member's reserved reward) | [`addr_test1wq9tdd6y7f8zw4lvulj7yardlygz75s3wd50wqwck3ehm0gf9veqz`](https://preprod.cardanoscan.io/address/addr_test1wq9tdd6y7f8zw4lvulj7yardlygz75s3wd50wqwck3ehm0gf9veqz) |
+| Position token policy (one token per position, minted on join, burnt on exit) | [`0ab6b744f24e2757ece7e5e2746df9102f52117368f701d8b4737dbd`](https://preprod.cardanoscan.io/tokenPolicy/0ab6b744f24e2757ece7e5e2746df9102f52117368f701d8b4737dbd) |
+| Pot validator (the sponsor's unreserved budget) | [`addr_test1wppyvkcxktfjqmezfa5u0upduutwd72572q09szel8mud6skfkmg6`](https://preprod.cardanoscan.io/address/addr_test1wppyvkcxktfjqmezfa5u0upduutwd72572q09szel8mud6skfkmg6) |
+| Linear Vesting validator, contracts-library (earned reward vesting to members) | [`addr_test1wq3dukum8kmu960hemu584wg5mnxwxf3zsege9nkya4ghvg0mmkaq`](https://preprod.cardanoscan.io/address/addr_test1wq3dukum8kmu960hemu584wg5mnxwxf3zsege9nkya4ghvg0mmkaq) |
+| Settings validator, contracts-library (the campaign's terms and pending proposal) | [`addr_test1wzgrl2tnsyksg6ehgmdzm630mta34829ygz6g827nn6r43g393c9h`](https://preprod.cardanoscan.io/address/addr_test1wzgrl2tnsyksg6ehgmdzm630mta34829ygz6g827nn6r43g393c9h) |
+| Settings token policy (this campaign's Settings instance) | [`903fa973812d046b3746da2dea2fdafb1a9d452205a41d5e9cf43ac5`](https://preprod.cardanoscan.io/tokenPolicy/903fa973812d046b3746da2dea2fdafb1a9d452205a41d5e9cf43ac5) |
+| Demo LP_A, LP_B and REWARD tokens (open policy, test tokens only) | [`d441227553a0f1a965fee7d60a0f724b368dd1bddbc208730fccebcf`](https://preprod.cardanoscan.io/tokenPolicy/d441227553a0f1a965fee7d60a0f724b368dd1bddbc208730fccebcf) |
+
+The campaign's whole life, as preprod transactions:
+
+| Step | Transaction |
+|---|---|
+| Mint demo LP_A, LP_B and REWARD | [`b7179035a2…`](https://preprod.cardanoscan.io/transaction/b7179035a24e1f8b63ec6debff95d41f0da56a08d9672ce8faf892ba68343a8a) |
+| Launch the campaign (Settings instance) | [`d8de1469e7…`](https://preprod.cardanoscan.io/transaction/d8de1469e755525c460f9df85a806af4260b516212a05934f76301d201f45ec5) |
+| Fund the pot with 1,000,000,000,000 REWARD | [`6c621b4b1d…`](https://preprod.cardanoscan.io/transaction/6c621b4b1d5d578ef52c86e04d909ab3536797774a6ee0bc0446625d19bc1b91) |
+| Join LP_A with 20,000,000,000 LP | [`1252ad1a13…`](https://preprod.cardanoscan.io/transaction/1252ad1a1337f92e62050ae650b2c0fe8ff7d380bc56e7f2cd89100243e5d6be) |
+| Join LP_B with 5,000,000,000 LP | [`4bab2d6f9d…`](https://preprod.cardanoscan.io/transaction/4bab2d6f9d8534cdb21b66d6723474b19a347f9c20e41eef7bf88b33c83cc065) |
+| Exit before the cliff: nothing earned, the whole reservation back to the sponsor | [`9f5e190c4a…`](https://preprod.cardanoscan.io/transaction/9f5e190c4a9bb1447a494f336be7b76255f65f125553c00b6f2789c7bbb02573) |
+| Exit after the cliff: 23,138,889 vesting, 472,222 fee (2%), the rest back to the sponsor | [`baa21ffba1…`](https://preprod.cardanoscan.io/transaction/baa21ffba10ae31a2140ae4e475feed80acae59878a9ed1d48e9fae4bdc6ecad) |
+| Join LP_A again (still open, earning) | [`fbb7a5ac77…`](https://preprod.cardanoscan.io/transaction/fbb7a5ac778d645c71e6d50e4f66b43375a328e4cc5b5647fd4a3b41a3647a2a) |
+| Claim what has vested | [`c26d86fe61…`](https://preprod.cardanoscan.io/transaction/c26d86fe61a183cb556ad8b0f7012b887052a4f604d4266f84189043201540b3) |
+
+## Security
+
+The full model is in [`spec/tenure.md`](spec/tenure.md) (invariants T1–T8 and
+the threat model). In short:
+
+- **Reserved means reserved.** A member's whole reward moves out of the pot into
+  their position when they join; no rule lets the sponsor spend a position.
+- **No backdating.** A position starts at the join transaction's upper validity
+  bound, so nobody is paid for time before they joined.
+- **Exit is always open.** Exit reads no Settings, so a pause or a change of
+  terms can never keep a member's LP tokens.
+- **Your deal is the deal you joined.** Every pricing term is copied into the
+  position at join; Settings changes wait out a notice period first.
+- **No double satisfaction.** Pot Join and position Exit each allow one script
+  input per transaction, and every payout carries its source output reference.
+- **Fee and refund are enforced on chain**, not by the frontend.
+
+Every threat is covered by an Aiken test that tries the attack and expects it to fail
+(`on-chain/validators/*.test.ak`). Known limits are listed in the spec, among
+them that the contracts-library is pre-release and not audited.
+
 ## Architecture
 
 ```
