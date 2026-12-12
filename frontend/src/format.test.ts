@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { readAddress } from "./chain";
-import { duration, hexToText, parseWhole } from "./format";
+import { duration, earnedFloat, hexToText, multiplier, parseWhole } from "./format";
 
 const BECH = "addr_test1qzwuc7ndaexpncu9y5dh3cyja448ffzydq66zn4lw2g9syrepdjrkqq90n4t686cparunxgywpjuhyyugqjw6gf4puesunnr05";
 const KEY = "9dcc7a6dee4c19e385251b78e092ed6a74a4446835a14ebf72905810";
@@ -18,6 +18,19 @@ describe("readAddress", () => {
   it("refuses a script address", () => {
     // header 0x70: enterprise address paid to a script
     expect(() => readAddress(`70${"ab".repeat(28)}`)).toThrow(/not paid to a key/);
+  });
+});
+
+describe("curve", () => {
+  const boosts = [
+    { after: 10 * 86_400_000, bps: 15_000 },
+    { after: 20 * 86_400_000, bps: 20_000 },
+  ];
+  const d = { amount: 1_000_000_000n, rate: 1_000_000n, since: 0, end: 30 * 86_400_000, cliff: 0, boosts };
+  it("counts like the chain: 25 days on the curve earn 35e9", () => {
+    expect(earnedFloat(d, 25 * 86_400_000)).toBeCloseTo(35e9, 0);
+    expect(multiplier(boosts, 25 * 86_400_000)).toBe(2);
+    expect(multiplier(boosts, 86_400_000)).toBe(1);
   });
 });
 

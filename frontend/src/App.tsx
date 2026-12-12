@@ -11,9 +11,14 @@ import {
   FEE_BPS,
   launchCampaign,
   mintDemoTokens,
+  type Boost,
+  campaignReport,
+  type CampaignReport,
   type Pool,
   type PositionDatum,
   quantityOf,
+  readExits,
+  rewardFor,
   unit,
 } from "tenure-off-chain";
 
@@ -31,7 +36,7 @@ import {
   installedWallets,
   waitForBuilt,
 } from "./chain";
-import { compact, dateTime, duration, earnedFloat, hexToText, parseWhole, perSecond, short, units } from "./format";
+import { compact, dateTime, duration, earnedFloat, hexToText, multiplier, parseWhole, perSecond, short, times, units } from "./format";
 
 // Tenure's operator key: the fee share of every exit is paid to it. Campaigns
 // launched from this app name it; the CLI can name another.
@@ -215,10 +220,12 @@ export function App() {
   const isSponsor = Boolean(wallet && terms && wallet.keyHash === terms.sponsor);
   const rewardUnit = terms ? unit(terms.rewardPolicy, terms.rewardName) : "";
   const rewardName = terms ? hexToText(terms.rewardName) : "REWARD";
-  const mine = snap && wallet ? snap.positions.filter((p) => p.datum.owner === wallet.keyHash) : [];
+  // Yours are the positions whose seat sits in your wallet: the seat, not the joiner's key, may exit.
+  const mine = snap && wallet && bound ? snap.positions.filter((p) => (purse.balances[bound.contract.seatOf(p.utxo)] ?? 0n) > 0n) : [];
   const reserved = snap ? snap.positions.reduce((s, p) => s + p.datum.maxReward, 0n) : 0n;
 
   const leave = (p: Held) => bound && run(`Leave the ${hexToText(p.datum.poolName)} position`, async () => (await bound.contract.exit(p.utxo)).built);
+  const sendSeat = (p: Held, to: string) => bound && run(`Send the ${hexToText(p.datum.poolName)} seat to ${short(to, 12, 6)}`, () => bound.contract.transferSeat(p.utxo, to));
 
   const notices = terms && snap && (
     <>
@@ -264,10 +271,10 @@ export function App() {
                 wallet={wallet}
                 busy={busy}
                 onJoin={(pool, amount) =>
-                  bound && wallet && run(`Join ${hexToText(pool.name)} with ${units(amount)} LP`, async () => (await bound.contract.join(terms, pool, amount, wallet.keyHash)).built)
+                  bound && wallet && run(`Join ${hexToText(pool.name)} with ${units(amount)} LP`, async () => (await bound.contract.join(terms, pool, amount)).built)
                 }
               />
-              {mine.length > 0 && <Positions positions={mine} now={now} clock={chainClock} rewardName={rewardName} busy={busy} onLeave={leave} />}
+              {mine.length > 0 && <Positions positions={mine} now={now} clock={chainClock} rewardName={rewardName} busy={busy} onLeave={leave} onSend={sendSeat} />}
               {wallet && snap.locks.length > 0 && (
                 <Locks locks={snap.locks} now={now} clock={chainClock} rewardName={rewardName} busy={busy} onClaim={(l) => bound && run("Claim vested reward", () => bound.contract.claim(l.utxo))} />
               )}
@@ -302,6 +309,7 @@ export function App() {
             lede="Fund a reward budget, pick the LP tokens it pays for and the rate for each. Every member's full reward is reserved the moment they join, so you only ever pay for time their liquidity actually stayed; whatever they don't earn comes back to you."
           />
           {notices}
+          {terms && snap && bound && <Results chain={chain} terms={terms} snap={snap} positionAddress={bound.contract.positionAddress} now={now} />}
           {!wallet && <div className="notice rise">Connect a wallet to sponsor a campaign or manage yours.</div>}
           {terms && snap && wallet && !isSponsor && (
             <div className="notice rise">
@@ -607,6 +615,7 @@ function Hero(props: {
           <div className="big rise" style={{ "--i": 1 } as React.CSSProperties}><Ticker value={total} /><span className="unit">{rewardName}</span></div>
           <div className="hero-meta rise" style={{ "--i": 2 } as React.CSSProperties}>
             {inCliff && mine.length === 1 ? <span>Earning starts in <b>{duration(d.cliff - (now - d.since))}</b></span> : <span><b className="good">+{rate.toLocaleString("en-US", { maximumFractionDigits: 2 })}</b> per second</span>}
+            {d.boosts.length > 0 && <NextStep boosts={d.boosts} stayed={now - d.since} />}
             <span>of {units(maxTotal)} reserved for you on chain</span>
           </div>
           <div className="ctas rise" style={{ "--i": 3 } as React.CSSProperties}>
@@ -630,7 +639,7 @@ function Hero(props: {
         <div className="eyebrow rise"><i />Liquidity campaigns on Cardano</div>
         <h1 className="hero-title rise" style={{ "--i": 1 } as React.CSSProperties}>Paid for staying,<br /><em>not for showing up.</em></h1>
         <p className="lede rise" style={{ "--i": 2 } as React.CSSProperties}>
-          Lock LP tokens and your full reward is set aside on chain the moment you join. Earn by the second after a short cliff, and leave whenever you like: what you earned vests to you.
+          Lock LP tokens and your full reward is set aside on chain the moment you join. Earn by the second, at a rate that climbs the longer you stay. Leave whenever you like, or sell your seat and let the liquidity stay.
         </p>
         {snap && terms && (
           <div className="pot rise" style={{ "--i": 3 } as React.CSSProperties}>
@@ -685,8 +694,8 @@ function Stats({ terms, snap, reserved, now }: { terms: CampaignTerms; snap: Sna
 function HowItWorks() {
   const steps: [string, string][] = [
     ["Join", "Lock LP tokens in a pool. Your whole reward to the end of the campaign is reserved for you on chain, so the sponsor can't take it back."],
-    ["Earn by the second", "After a short cliff your reward grows every second at the rate fixed when you joined. A later rate change never touches it."],
-    ["Leave whenever", "Take your LP back at any time. What you earned vests to you, a 2% fee goes to Tenure, and the rest returns to the sponsor."],
+    ["Earn more for staying", "After a short cliff your reward grows every second, and the rate steps up the longer you stay. The curve is fixed when you join."],
+    ["Leave, or sell your seat", "Joining gives you a seat token. Its holder can take the LP back at any time: what was earned vests, 2% goes to Tenure, the rest returns to the sponsor. Or pass the seat on, earnings and place on the curve included."],
   ];
   return (
     <section className="section">
@@ -733,6 +742,7 @@ function Pools(props: {
         <h2>Pools</h2>
         <span className="note">Earning starts after {duration(terms.cliff)} · leaving vests your reward over {duration(terms.vestDuration)} · {Number(FEE_BPS) / 100}% fee on what you earn</span>
       </div>
+      {terms.boosts.length > 0 && <Curve boosts={terms.boosts} span={terms.end - now} title="Loyalty curve: the rate every member earns, by how long they have stayed" />}
       <div className="table">
         <div className="tr th">
           <span>LP token</span>
@@ -747,7 +757,7 @@ function Pools(props: {
           const inPool = snap.positions.filter((x) => x.datum.poolPolicy === p.policy && x.datum.poolName === p.name);
           const held = wallet ? props.purse.balances[unit(p.policy, p.name)] ?? 0n : null;
           const amt = parseWhole(amount);
-          const reserve = amt && now < terms.end ? (amt * p.rate * BigInt(terms.end - now)) / 86_400_000_000_000n : 0n;
+          const reserve = amt && now < terms.end ? rewardFor(amt, p.rate, terms.boosts, terms.end - now) : 0n;
           const isOpen = open === id;
           return (
             <div className={`pool ${isOpen ? "open" : ""}`} key={id}>
@@ -777,7 +787,7 @@ function Pools(props: {
                     {held !== null && held === 0n && <span className="hint">You hold no {hexToText(p.name)}. Mint test tokens below.</span>}
                   </label>
                   <div className="preview">
-                    <div><span>Reserved for you if you stay to the end</span><b>{units(reserve)} {rewardName}</b></div>
+                    <div><span>Reserved for you if you stay to the end, at the top of the curve</span><b>{units(reserve)} {rewardName}</b></div>
                     <div><span>Earning starts after</span><b>{duration(terms.cliff)}</b></div>
                     <div><span>When you leave, your reward vests over</span><b>{duration(terms.vestDuration)}</b></div>
                     {reserve > snap.potMax && <div className="err">The pot can reserve at most {units(snap.potMax)} {rewardName} for one position: lock less, or wait for the sponsor to add budget.</div>}
@@ -819,23 +829,125 @@ function Track({ d, now }: { d: PositionDatum; now: number }) {
   );
 }
 
-function Positions(props: { positions: Held[]; now: number; clock: () => number; rewardName: string; busy: boolean; onLeave: (p: Held) => void }) {
+/** "first 5 min", "from 15 min", "from 1 d" */
+const stepLabel = (i: number, boosts: Boost[]) => (i === 0 ? `first ${duration(boosts[0]!.after)}` : `from ${duration(boosts[i - 1]!.after)}`);
+
+/**
+ * The loyalty curve as a staircase, one equal-width step per multiplier, so
+ * minutes and days read side by side. With `stayed`, a position climbs it.
+ */
+function Curve({ boosts, span, stayed, title }: { boosts: Boost[]; span: number; stayed?: number; title?: string }) {
+  const steps = [{ m: 1, from: 0, to: boosts[0]?.after ?? span }, ...boosts.map((b, i) => ({ m: b.bps / 10_000, from: b.after, to: boosts[i + 1]?.after ?? span }))];
+  const top = steps[steps.length - 1]!.m;
+  const at = stayed === undefined ? -1 : steps.findIndex((s, i) => stayed < s.to || i === steps.length - 1);
+  return (
+    <div className="curve" aria-label="Loyalty curve">
+      {title && <div className="label curve-title">{title}</div>}
+      <div className="curve-steps">
+        {steps.map((s, i) => {
+          const fill = stayed === undefined ? 0 : i < at ? 1 : i === at ? Math.min(1, Math.max(0, (stayed! - s.from) / Math.max(1, s.to - s.from))) : 0;
+          return (
+            <div className={`curve-step ${i === at ? "here" : ""} ${i < at ? "past" : ""}`} key={i}>
+              <div className="curve-bar" style={{ height: `${28 + (s.m / top) * 72}%` }}>
+                <i style={{ width: `${fill * 100}%` }} />
+                <b>{times(s.m)}</b>
+              </div>
+              <span>{i === 0 ? stepLabel(0, boosts) : `from ${duration(s.from)}`}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** "2× in 9 min" or "top rate: 3×" */
+function NextStep({ boosts, stayed }: { boosts: Boost[]; stayed: number }) {
+  const next = boosts.find((b) => stayed <= b.after);
+  return next ? (
+    <span>now <b className="accent">{times(multiplier(boosts, stayed))}</b> · {times(next.bps / 10_000)} in <b>{duration(next.after - stayed)}</b></span>
+  ) : (
+    <span>top rate <b className="accent">{times(multiplier(boosts, stayed))}</b></span>
+  );
+}
+
+// ------------------------------------------------------------------ results
+
+/** What the campaign has bought, read from its exits and open positions. */
+function Results({ chain, terms, snap, positionAddress, now }: { chain: Chain; terms: CampaignTerms; snap: Snapshot; positionAddress: string; now: number }) {
+  const [exits, setExits] = useState<Awaited<ReturnType<typeof readExits>> | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => readExits(chain.provider, positionAddress).then((x) => live && setExits(x)).catch(() => live && setExits([]));
+    load();
+    const t = setInterval(load, 60_000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [chain, positionAddress]);
+  const rewardName = hexToText(terms.rewardName);
+  if (!exits) return <div className="loading inline"><span className="spinner" />Reading the campaign's history</div>;
+  const r: CampaignReport = campaignReport(terms, exits, snap.positions, now);
+  const unspent = snap.pot + r.refunded;
+  const items: [string, string, string][] = [
+    ["Cost per LP-day", r.costPerLpDay ? compact(r.costPerLpDay) : "—", `${rewardName} per 1M LP per day stayed`],
+    ["Paid for loyalty", r.earned > 0n ? times(r.effectiveMultiplier) : "—", "of the base rate, thanks to the curve"],
+    ["Average stay", r.avgStayMs ? duration(r.avgStayMs) : "—", `${r.live} staying · ${r.exited} left`],
+    ["Not spent", compact(unspent), `${rewardName}: ${compact(r.refunded)} refunded at exits, ${compact(snap.pot)} still in the pot`],
+  ];
+  return (
+    <section className="section">
+      <div className="section-head">
+        <h2>Campaign results</h2>
+        <span className="note">Read from the chain: every exit and every open position</span>
+      </div>
+      <section className="stats results">
+        {items.map(([l, v, s], i) => (
+          <div className="stat rise" key={l} style={{ "--i": i } as React.CSSProperties}>
+            <div className="label">{l}</div>
+            <div className="stat-value">{v}</div>
+            <div className="stat-sub">{s}</div>
+          </div>
+        ))}
+      </section>
+      {r.reached.length > 0 && (
+        <div className="card reached rise">
+          <div className="label">How far up the curve members stayed</div>
+          {r.reached.map((x) => (
+            <div className="reach" key={x.after}>
+              <span>Past {duration(x.after)} <b>{times(x.bps / 10_000)}</b></span>
+              <div className="reach-bar"><i style={{ width: `${x.share * 100}%` }} /></div>
+              <b>{Math.round(x.share * 100)}%</b>
+            </div>
+          ))}
+          <p className="sub">Every unit of {rewardName} above was paid for time liquidity actually stayed. Whatever members did not earn went back to the sponsor.</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Positions(props: { positions: Held[]; now: number; clock: () => number; rewardName: string; busy: boolean; onLeave: (p: Held) => void; onSend: (p: Held, to: string) => void }) {
   const { now } = props;
   return (
     <section className="section" id="positions">
       <div className="section-head">
         <h2>Your position{props.positions.length === 1 ? "" : "s"}</h2>
-        <span className="note">Rate fixed when you joined</span>
+        <span className="note">Rate and curve fixed when you joined · you hold the seat</span>
       </div>
       {props.positions.map((p) => (
-        <PositionCard key={`${p.utxo.input.txHash}#${p.utxo.input.outputIndex}`} p={p} now={now} clock={props.clock} rewardName={props.rewardName} busy={props.busy} onLeave={props.onLeave} />
+        <PositionCard key={`${p.utxo.input.txHash}#${p.utxo.input.outputIndex}`} p={p} now={now} clock={props.clock} rewardName={props.rewardName} busy={props.busy} onLeave={props.onLeave} onSend={props.onSend} />
       ))}
     </section>
   );
 }
 
-function PositionCard({ p, now, clock, rewardName, busy, onLeave }: { p: Held; now: number; clock: () => number; rewardName: string; busy: boolean; onLeave: (p: Held) => void }) {
+function PositionCard({ p, now, clock, rewardName, busy, onLeave, onSend }: { p: Held; now: number; clock: () => number; rewardName: string; busy: boolean; onLeave: (p: Held) => void; onSend: (p: Held, to: string) => void }) {
   const d = p.datum;
+  const [sending, setSending] = useState(false);
+  const [to, setTo] = useState("");
+  const toOk = /^addr(_test)?1[0-9a-z]{50,}$/.test(to.trim());
   const s = exitSplit(d, now, FEE_BPS);
   const inCliff = now - d.since < d.cliff;
   const value = useCallback(() => earnedFloat(d, clock()), [d, clock]);
@@ -846,7 +958,7 @@ function PositionCard({ p, now, clock, rewardName, busy, onLeave }: { p: Held; n
         <div>
           <div className="label">Locked</div>
           <div className="pos-value">{units(d.amount)} {hexToText(d.poolName)}</div>
-          <div className="sub">Joined {dateTime(d.since)} · rate {units((d.rate * 1000n) / 1_000_000n)} per 1,000 LP a day</div>
+          <div className="sub">Joined {dateTime(d.since)} · base rate {units((d.rate * 1000n) / 1_000_000n)} per 1,000 LP a day{d.boosts.length > 0 ? `, now ${times(multiplier(d.boosts, now - d.since))}` : ""}</div>
         </div>
         <div className="r">
           <div className="label">Earned</div>
@@ -854,7 +966,7 @@ function PositionCard({ p, now, clock, rewardName, busy, onLeave }: { p: Held; n
           <div className="sub">of {units(d.maxReward)} {rewardName} reserved</div>
         </div>
       </div>
-      <Track d={d} now={now} />
+      {d.boosts.length > 0 ? <Curve boosts={d.boosts} span={d.end - d.since} stayed={now - d.since} /> : <Track d={d} now={now} />}
       <div className="legend">
         <span>{inCliff ? `Earning starts in ${duration(d.cliff - (now - d.since))}` : `Earning since ${dateTime(d.since + d.cliff)}`}</span>
         <span>Stayed {duration(Math.max(0, now - d.since))}</span>
@@ -869,8 +981,23 @@ function PositionCard({ p, now, clock, rewardName, busy, onLeave }: { p: Held; n
         <div className="kv"><div className="label k-net">Vests to you</div><div className="v">{units(s.net)}</div></div>
         <div className="kv"><div className="label k-fee">Fee {Number(FEE_BPS) / 100}%</div><div className="v">{units(s.fee)}</div></div>
         <div className="kv"><div className="label k-back">Back to sponsor</div><div className="v">{units(s.refund)}</div></div>
-        <button className="btn" disabled={busy} onClick={() => onLeave(p)}>Leave now</button>
+        <div className="pos-actions">
+          <button className="btn" disabled={busy} onClick={() => onLeave(p)}>Leave now</button>
+          <button className="btn ghost" disabled={busy} onClick={() => setSending(!sending)}>{sending ? "Cancel" : "Send seat"}</button>
+        </div>
       </div>
+      {sending && (
+        <div className="seat-send rise">
+          <p className="sub">
+            Whoever holds the seat can leave this position and gets everything it has earned so far, plus its place on the curve. The liquidity stays put.
+            Sell it for whatever you agree, or give it away; you can't take it back.
+          </p>
+          <div className="row">
+            <div className="input grow"><input placeholder="addr_test1… address to receive the seat" value={to} onChange={(e) => setTo(e.target.value)} /></div>
+            <button className="btn" disabled={busy || !toOk} onClick={() => onSend(p, to.trim())}>Send seat</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1084,7 +1211,7 @@ function Addresses({ chain, bound, deployment }: { chain: Chain; bound: ReturnTy
   const rows: [string, string, string, boolean][] = [
     ["Campaign Settings", "Policy of the Settings token (contracts-library)", bound.settings.ref.policyId, false],
     ["Campaign Settings", "Holds the terms and any pending proposal", bound.settings.ref.address, true],
-    ["Position tokens", "One per position, minted on join, burnt on exit", bound.contract.positionPolicy, false],
+    ["Position and seat tokens", "Two per position: the state token stays inside it, the seat goes to the member and lets its holder exit; both burn on exit", bound.contract.positionPolicy, false],
     ["Positions", "Locked LP with each member's reserved reward", bound.contract.positionAddress, true],
     ["Reward pot", "The sponsor's unreserved budget", bound.contract.potAddress, true],
     ["Vesting locks", "Earned reward, vesting to members", bound.contract.vestingAddress, true],

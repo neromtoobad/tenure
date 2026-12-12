@@ -306,3 +306,29 @@ p.sub { margin: 8px 0 0; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   .rise { opacity: 1; }
 }
+
+/* ------------------------------------------------------------ loyalty curve */
+
+.curve { margin: 4px 0 22px; }
+.curve-title { margin-bottom: 12px; }
+.curve-steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; height: 132px; align-items: end; }
+.curve-step { display: flex; flex-direction: column; justify-content: flex-end; height: 100%; gap: 8px; min-width: 0; }
+.curve-step > span { font: 500 11.5px var(--mono); color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.curve-bar { position: relative; border-radius: 10px 10px 4px 4px; background: rgba(79, 123, 255, 0.1); border: 1px solid var(--line2); overflow: hidden; transition: height 0.6s var(--ease); }
+.curve-bar > i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(180deg, rgba(79, 123, 255, 0.55), rgba(79, 123, 255, 0.25)); transition: width 1s linear; }
+.curve-bar > b { position: absolute; left: 12px; top: 10px; font: 600 15px var(--sans); letter-spacing: -0.01em; }
+.curve-step.past .curve-bar { border-color: rgba(79, 123, 255, 0.35); }
+.curve-step.here .curve-bar { border-color: var(--acc); box-shadow: 0 0 0 1px rgba(79, 123, 255, 0.25); }
+.curve-step.here > span { color: var(--acc2); }
+
+.pos-actions { display: flex; gap: 10px; justify-self: end; }
+.seat-send { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.seat-send .sub { max-width: 720px; }
+
+.results { margin-top: 0; }
+.reached { margin-top: 18px; display: grid; gap: 12px; }
+.reach { display: grid; grid-template-columns: 180px 1fr 52px; align-items: center; gap: 16px; font-size: 14px; color: var(--dim); }
+.reach b { color: var(--ink); font-weight: 500; }
+.reach > b { text-align: right; font-variant-numeric: tabular-nums; }
+.reach-bar { height: 8px; border-radius: 99px; background: rgba(190, 210, 255, 0.07); overflow: hidden; }
+.reach-bar > i { display: block; height: 100%; background: var(--acc); border-radius: 99px; transition: width 0.8s var(--ease); }
