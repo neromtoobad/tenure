@@ -100,9 +100,50 @@ the threat model). In short:
   input per transaction, and every payout carries its source output reference.
 - **Fee and refund are enforced on chain**, not by the frontend.
 
-Every threat is covered by an Aiken test that tries the attack and expects it to fail
-(`on-chain/validators/*.test.ak`). Known limits are listed in the spec, among
-them that the contracts-library is pre-release and not audited.
+Each invariant and each attack in the threat model has a test that tries it.
+Unit tests are in `on-chain/validators/position.test.ak` and `pot.test.ak`,
+property tests (generated inputs, a new seed every run) in
+`on-chain/validators/properties.test.ak`, and the devnet end-to-end test in
+`off-chain/src/contract.integration.test.ts` submits real transactions:
+
+| Invariant or attack | Tests |
+|---|---|
+| T1 Reserved means reserved | `join_fails_underfunded`, `join_fails_inflated_max_reward`, `prop_earned_never_exceeds_reserved`; devnet: the sponsor's exit of a member's position is rejected by the node |
+| T2 No backdating | `join_fails_backdated` |
+| T3 No more than promised | `exit_fails_claiming_more_than_earned`, `exit_after_end_is_capped`, `prop_exit_split_conserves_reward`, `prop_splitting_a_stay_never_pays_more` |
+| T4 Exit is always open | `exit_even_while_paused`, `prop_honest_exit_always_accepted` |
+| T5 Your deal is the deal you joined | `join_fails_rate_above_listed`, `join_fails_with_shorter_cliff_than_terms`, `exit_fails_vesting_shorter_than_terms` |
+| T6 Changes are announced | devnet: propose, wait out `apply_delay`, apply (the library's Settings validator enforces the wait) |
+| T7 One pot, one position, one transaction | `pot_join_fails_two_pots_one_continuation`, `pot_join_fails_two_positions`, `exit_fails_two_positions_one_tx` |
+| T8 Unique positions | `join_fails_without_seed`, `join_fails_minting_two`, `burn_fails_minting`, `position_name_matches_off_chain` |
+| Unlisted pool or invented rate | `join_fails_unlisted_pool`, `join_fails_rate_above_listed` |
+| Joining late or while paused | `join_fails_after_deadline`, `join_fails_when_paused`; devnet: join after pause is refused |
+| Draining the pot through Join | `pot_join_fails_taking_more`, `pot_join_fails_taking_ada`, `pot_join_fails_changing_datum`, `pot_join_fails_without_continuation` |
+| Someone else's exit | `exit_fails_without_owner`; devnet as in T1 |
+| Keeping the position token | `exit_fails_keeping_token` |
+| Paying before the cliff | `exit_before_cliff_pays_nothing`, `prop_nothing_before_the_cliff` |
+| Skipping the fee or the sponsor's refund | `exit_fails_skipping_fee`, `exit_fails_untagged_fee`, `exit_fails_keeping_sponsor_refund`, `exit_fails_short_refund`, `prop_short_refund_always_refused` |
+| Paying the member outside vesting, or short | `exit_fails_without_vesting_lock`, `exit_fails_paying_reward_straight_to_wallet`, `prop_short_member_always_refused` |
+| Sponsor withdrawing from the pot | `pot_withdraw_by_sponsor`, `pot_withdraw_fails_by_stranger`, `pot_withdraw_fails_without_settings` |
+
+Known limits are listed in the spec, among them that the contracts-library is
+pre-release and not audited.
+
+## What we use from ContractsLibrary
+
+| Library part | What Tenure uses it for | Where |
+|---|---|---|
+| **Settings** validator and token (Aiken + MeshJS) | Each campaign is one Settings instance holding its terms. Rate changes and pauses go through `propose` then `apply` after `apply_delay` | Launch, propose, apply: [`off-chain/src/settings.ts`](off-chain/src/settings.ts) (`launchParts`, `proposeParts`, `applyParts`, `settingsTypedScript`). Read on chain at Join and Withdraw: [`on-chain/lib/tenure/utils.ak`](on-chain/lib/tenure/utils.ak) (`get_settings_datum`) |
+| **Linear Vesting** validator (Aiken + MeshJS) | Every exit pays the member's earned reward into a vesting lock, so rewards release over `vest_duration` instead of being dumped | Lock written and checked at Exit: [`on-chain/validators/position.ak`](on-chain/validators/position.ak) (`VestingDatum`, `VestedAsset`). Lock and claim: [`off-chain/src/contract.ts`](off-chain/src/contract.ts) (`lockParts`, `claimParts`, `vestingScript`) |
+
+Tenure itself only adds what the library does not have: a pot that hands out
+reservations, and a position that prices time stayed. Both are parameterised by
+the Settings policy, so each campaign gets its own addresses. Tenure is a
+working example of two of the library's open "Explore" items:
+[#39 Streaming Payments](https://github.com/input-output-hk/contracts-library/issues/39)
+(rewards accrue by the second, then stream out through vesting) and
+[#42 Emergency Pause](https://github.com/input-output-hk/contracts-library/issues/42)
+(pause through Settings, with exits always open).
 
 ## Architecture
 
