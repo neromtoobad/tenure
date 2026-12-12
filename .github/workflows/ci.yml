@@ -17,13 +17,13 @@ jobs:
     env:
       CARDANO_INIT_REQUIRE_DEVNET: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
 
-      - uses: extractions/setup-just@v2
+      - uses: extractions/setup-just@v4
 
       - name: Install Aiken (version pinned in on-chain/aiken.toml)
         run: |
@@ -32,7 +32,7 @@ jobs:
           echo "$HOME/.aiken/bin" >> "$GITHUB_PATH"
 
       - name: Cache Yaci DevKit components
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.yaci-cli/cardano-node
