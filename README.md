@@ -2,6 +2,28 @@
 
 **Liquidity campaigns on Cardano that pay people for staying.**
 
+[![ci](https://github.com/neromtoobad/tenure/actions/workflows/ci.yml/badge.svg)](https://github.com/neromtoobad/tenure/actions/workflows/ci.yml)
+
+**Live app:** [tenure-ecru.vercel.app](https://tenure-ecru.vercel.app) (preprod) ·
+**Spec:** [`spec/tenure.md`](spec/tenure.md) ·
+**Preprod addresses and transactions:** [below](#deployed-on-preprod) ·
+**Pitch:** [`pitch/pitch.pdf`](pitch/pitch.pdf)
+
+![Tenure on preprod: the live campaign, its reward pot and the share already reserved for members](docs/screens/earn.png)
+
+### Where to look
+
+| If you want to see | Go to |
+|---|---|
+| The protocol, invariants and threat model | [`spec/tenure.md`](spec/tenure.md) |
+| The validators | [`position.ak`](on-chain/validators/position.ak) (Join mint, Exit spend), [`pot.ak`](on-chain/validators/pot.ak) |
+| Every attack and the test that refuses it | [Security](#security) |
+| Property tests over generated inputs | [`properties.test.ak`](on-chain/validators/properties.test.ak) |
+| A full campaign on a real devnet | [`contract.integration.test.ts`](off-chain/src/contract.integration.test.ts), run by `just test` and by [CI](.github/workflows/ci.yml) |
+| What runs on preprod, and what it costs | [Deployed on preprod](#deployed-on-preprod), [Costs](#costs-measured-on-preprod) |
+| How ContractsLibrary is used | [What we use from ContractsLibrary](#what-we-use-from-contractslibrary) |
+| Who pays, and how Tenure earns | [`pitch/pitch.pdf`](pitch/pitch.pdf) |
+
 ## Overview
 
 A project that wants deeper liquidity funds a reward pot and lists the LP tokens
@@ -257,6 +279,10 @@ gateway routes are serverless functions (`frontend/api/config.ts` and
 To deploy from `frontend/`: `vercel build --prod && vercel deploy --prebuilt --prod`
 (the build runs locally because it needs the off-chain library built from the
 blueprint).
+
+| Earn | Sponsor | Proof |
+|---|---|---|
+| ![Earn tab](docs/screens/earn.png) | ![Sponsor tab](docs/screens/sponsor.png) | ![Proof tab](docs/screens/proof.png) |
 
 ## Devnet: Yaci DevKit
 
