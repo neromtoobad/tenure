@@ -61,6 +61,28 @@ The campaign's whole life, as preprod transactions:
 | Join LP_A again (still open, earning) | [`fbb7a5ac77…`](https://preprod.cardanoscan.io/transaction/fbb7a5ac778d645c71e6d50e4f66b43375a328e4cc5b5647fd4a3b41a3647a2a) |
 | Claim what has vested | [`c26d86fe61…`](https://preprod.cardanoscan.io/transaction/c26d86fe61a183cb556ad8b0f7012b887052a4f604d4266f84189043201540b3) |
 
+## Costs, measured on preprod
+
+Read from the transactions above (fee, size, and the execution units the
+scripts used, against the per-transaction limits of 16,384 bytes, 17,500,000
+memory and 10,000,000,000 steps):
+
+| Action | Fee (ADA) | Size (bytes) | Memory | Steps | Memory used |
+|---|---|---|---|---|---|
+| Launch a campaign (Settings mint) | 0.326 | 3,644 | 122,737 | 44,845,068 | 0.7% |
+| Fund the pot (2 UTxOs, no script runs) | 0.177 | 499 | – | – | – |
+| Join (pot spend + position mint) | 0.563 | 7,863 | 739,901 | 267,434,933 | 4.2% |
+| Exit inside the cliff (position spend + burn) | 0.400 | 5,118 | 231,826 | 80,826,268 | 1.3% |
+| Exit after the cliff (+ vesting, fee and refund outputs) | 0.427 | 5,454 | 373,323 | 139,062,780 | 2.1% |
+| Claim from vesting (contracts-library) | 0.293 | 2,731 | 206,867 | 79,697,376 | 1.2% |
+
+A member pays about 1 ADA in fees for a full join, exit and claim. Each Join and
+each Exit touches exactly one pot UTxO or one position (invariant T7), so one
+pot UTxO admits one join per block; a sponsor spreads load by funding several
+pot UTxOs (`just fund <amount> <utxos>`). Most of a Join's size is the two
+scripts carried inline; publishing them as reference scripts is the obvious
+next saving.
+
 ## Security
 
 The full model is in [`spec/tenure.md`](spec/tenure.md) (invariants T1–T8 and
