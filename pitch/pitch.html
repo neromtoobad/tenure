@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Tenure: pitch</title>
+<!-- Source of pitch.pdf. Export: see pitch/README.md -->
+<link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  :root {
+    --bg: #05080f; --s1: #0a0f1c; --s2: #0e1526;
+    --line: rgba(190, 210, 255, 0.10); --line2: rgba(190, 210, 255, 0.18);
+    --ink: #eef2fb; --dim: #8a95ad; --mute: #566079;
+    --acc: #4f7bff; --acc2: #a9c1ff; --good: #3ddc97; --amber: #f5b84a;
+    --sans: "General Sans", ui-sans-serif, system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); color: var(--ink); font-family: var(--sans); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .slide { width: 1280px; height: 720px; padding: 64px 80px; position: relative; overflow: hidden; page-break-after: always; break-after: page; display: flex; flex-direction: column; }
+  .slide:last-child { page-break-after: auto; break-after: auto; }
+  .eyebrow { font-family: var(--mono); font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--acc2); display: flex; align-items: center; gap: 14px; }
+  .eyebrow::before { content: ""; width: 24px; height: 1px; background: var(--acc2); }
+  h1 { font-size: 88px; line-height: 0.98; letter-spacing: -0.045em; font-weight: 500; }
+  h2 { font-size: 50px; line-height: 1.04; letter-spacing: -0.035em; font-weight: 500; margin-top: 22px; max-width: 1000px; }
+  h1 .soft, h2 .soft { color: var(--dim); }
+  p.lead { font-size: 22px; line-height: 1.5; color: var(--dim); max-width: 760px; margin-top: 24px; }
+  .grid { display: grid; gap: 18px; margin-top: auto; }
+  .g2 { grid-template-columns: 1fr 1fr; } .g3 { grid-template-columns: repeat(3, 1fr); } .g4 { grid-template-columns: repeat(4, 1fr); }
+  .card { background: var(--s1); border: 1px solid var(--line); border-radius: 16px; padding: 24px 26px; }
+  .card .k { font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--mute); }
+  .card .v { font-size: 40px; letter-spacing: -0.03em; margin-top: 12px; }
+  .card .t { font-size: 20px; font-weight: 500; margin-top: 10px; letter-spacing: -0.01em; }
+  .card p { font-size: 16px; line-height: 1.5; color: var(--dim); margin-top: 10px; }
+  .num { font-family: var(--mono); font-size: 13px; color: var(--acc2); }
+  table { width: 100%; border-collapse: collapse; font-size: 17px; margin-top: 28px; }
+  th { text-align: left; font-family: var(--mono); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--mute); font-weight: 400; padding: 0 16px 12px 0; border-bottom: 1px solid var(--line2); }
+  td { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--line); color: var(--dim); vertical-align: top; }
+  td.strong { color: var(--ink); }
+  td.r, th.r { text-align: right; }
+  .good { color: var(--good); } .amber { color: var(--amber); }
+  .foot { position: absolute; left: 80px; right: 80px; bottom: 28px; display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--mute); letter-spacing: 0.06em; }
+  .ring { position: absolute; right: -210px; top: 50px; width: 640px; height: 640px; }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-top: auto; border-top: 1px solid var(--line2); }
+  .step { padding: 26px 24px 0 0; }
+  .step .num { display: block; margin-bottom: 14px; }
+  .step .t { font-size: 22px; font-weight: 500; letter-spacing: -0.015em; }
+  .step p { font-size: 16px; line-height: 1.5; color: var(--dim); margin-top: 10px; }
+  .src { font-family: var(--mono); font-size: 11px; color: var(--mute); margin-top: 16px; line-height: 1.6; }
+  .src a { color: var(--mute); }
+  ul.plain { list-style: none; margin-top: 14px; }
+  ul.plain li { font-size: 16px; line-height: 1.5; color: var(--dim); padding: 7px 0; border-bottom: 1px solid var(--line); }
+  ul.plain li b { color: var(--ink); font-weight: 500; }
+  .tl { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-top: auto; }
+  .tl .card { padding: 20px; }
+  .tl .card .t { font-size: 18px; }
+  .tl .card p { font-size: 14.5px; }
+</style>
+</head>
+<body>
+
+<!-- 1 -->
+<section class="slide">
+  <svg class="ring" viewBox="0 0 640 640" aria-hidden="true">
+    <circle cx="320" cy="320" r="318" fill="none" stroke="rgba(190,210,255,0.14)" stroke-width="1.5"/>
+    <circle cx="320" cy="320" r="240" fill="none" stroke="#0e1526" stroke-width="20"/>
+    <circle cx="320" cy="320" r="240" fill="none" stroke="#4f7bff" stroke-width="20" stroke-linecap="round" stroke-dasharray="452 1508" transform="rotate(-90 320 320)"/>
+    <circle cx="560" cy="320" r="12" fill="#eef2fb"/>
+  </svg>
+  <div class="eyebrow">Tenure · Cardano DevX Hackathon 2026</div>
+  <h1 style="margin-top:120px">Paid for staying,<br><span class="soft">not for showing up.</span></h1>
+  <p class="lead">Liquidity campaigns on Cardano. A sponsor funds a reward pot; members lock LP tokens and earn by the second. Their full reward is reserved on chain the moment they join, and they can leave whenever they like.</p>
+  <div class="foot"><span>tenure-ecru.vercel.app · live on preprod</span><span>github.com/neromtoobad/tenure</span></div>
+</section>
+
+<!-- 2 -->
+<section class="slide">
+  <div class="eyebrow">The problem</div>
+  <h2>Liquidity incentives pay people to arrive. <span class="soft">Nothing pays them to stay.</span></h2>
+  <div class="grid g3" style="margin-top:56px">
+    <div class="card"><div class="num">01</div><div class="t">Budgets leak to farm-and-leave</div><p>Rewards accrue to whoever is in the pool, so capital rotates in for the emissions and leaves the day they slow down. The sponsor paid for liquidity it no longer has.</p></div>
+    <div class="card"><div class="num">02</div><div class="t">Members have to trust a promise</div><p>Most programs pay from a wallet or an off-chain list. Rates change, programs end early, and a member cannot check that their reward exists before they commit capital.</p></div>
+    <div class="card"><div class="num">03</div><div class="t">Sponsors pay for time that never comes</div><p>Up-front allocations are spent whether or not the liquidity stays. There is no clean way to get the unearned part back.</p></div>
+  </div>
+  <div class="foot"><span>Tenure</span><span>02</span></div>
+</section>
+
+<!-- 3 -->
+<section class="slide">
+  <div class="eyebrow">How it works</div>
+  <h2>Four steps. <span class="soft">Every rule enforced by the validators, none by the app.</span></h2>
+  <div class="steps">
+    <div class="step"><span class="num">01 · Launch &amp; fund</span><div class="t">Sponsor opens a campaign</div><p>Terms live in a ContractsLibrary Settings instance: which LP tokens, the rate for each, cliff, vesting, deadlines. The reward budget sits in the pot.</p></div>
+    <div class="step"><span class="num">02 · Join</span><div class="t">Full reward reserved</div><p>Locking LP moves the most the position can earn out of the pot and into the position. The sponsor can no longer touch it.</p></div>
+    <div class="step"><span class="num">03 · Earn</span><div class="t">By the second, after a cliff</div><p>No backdating: earning starts at the join's validity bound. The terms are copied into the position, so later changes do not reach it.</p></div>
+    <div class="step"><span class="num">04 · Exit</span><div class="t">Leave anytime</div><p>LP back. Earned reward into a ContractsLibrary Linear Vesting lock, 2% fee to Tenure, everything unearned back to the sponsor.</p></div>
+  </div>
+  <div class="foot"><span>Tenure</span><span>03</span></div>
+</section>
+
+<!-- 4 -->
+<section class="slide">
+  <div class="eyebrow">Why both sides can trust it</div>
+  <h2>Guarantees, <span class="soft">not policies.</span></h2>
+  <div class="grid g2" style="margin-top:48px">
+    <div class="card"><div class="k">For members</div>
+      <ul class="plain">
+        <li><b>Reserved means reserved.</b> The reward is in your position, not in a promise.</li>
+        <li><b>Exit is always open.</b> Exit reads no Settings, so a pause or a change of terms cannot keep your LP.</li>
+        <li><b>Your deal is the deal you joined.</b> Rate, cliff and vesting are frozen at join.</li>
+      </ul></div>
+    <div class="card"><div class="k">For sponsors</div>
+      <ul class="plain">
+        <li><b>Pay only for time stayed.</b> Whatever a member does not earn returns to you at exit.</li>
+        <li><b>Rewards vest, not dump.</b> Earned tokens release over a vesting period you choose.</li>
+        <li><b>Retune with notice.</b> Rates and pause go through Settings and wait out a public delay.</li>
+      </ul></div>
+  </div>
+  <div class="foot"><span>Tenure</span><span>04</span></div>
+</section>
+
+<!-- 5 -->
+<section class="slide">
+  <div class="eyebrow">It works today</div>
+  <h2>Live on preprod, <span class="soft">tested from the maths to the node.</span></h2>
+  <div class="grid g4" style="margin-top:56px">
+    <div class="card"><div class="k">Preprod</div><div class="v">9 txs</div><p>Mint, launch, fund, three joins, exits inside and after the cliff, a vesting claim. Links in the README.</p></div>
+    <div class="card"><div class="k">Aiken checks</div><div class="v">951</div><p>51 unit and attack tests plus 9 properties over generated positions, run each time with a new seed.</p></div>
+    <div class="card"><div class="k">Devnet, in CI</div><div class="v good">green</div><p>A whole campaign on Yaci DevKit, with cheating exits the node refuses, on every push.</p></div>
+    <div class="card"><div class="k">Member cost</div><div class="v">≈ 1 ADA</div><p>Fees for join + exit + claim, measured on preprod. A join uses 4.2% of a transaction's memory budget.</p></div>
+  </div>
+  <div class="foot"><span>Tenure</span><span>05</span></div>
+</section>
+
+<!-- 6 -->
+<section class="slide">
+  <div class="eyebrow">Who pays</div>
+  <h2>Anyone who needs liquidity to stay. <span class="soft">Token teams, DEXes, stablecoin issuers.</span></h2>
+  <div class="grid g3" style="margin-top:44px">
+    <div class="card"><div class="k">Cardano DeFi TVL</div><div class="v">$37.4M</div><p>Small and competitive: every project fights for the same liquidity.</p></div>
+    <div class="card"><div class="k">Cardano DEX TVL</div><div class="v">$23.3M</div><p>Minswap $10.0M, Dano Finance $4.2M, SundaeSwap V3 + V4 $6.1M.</p></div>
+    <div class="card"><div class="k">DEX volume, 30 days</div><div class="v">$52.2M</div><p>Trading needs depth; depth needs liquidity that does not leave.</p></div>
+  </div>
+  <div class="src">Source: DefiLlama public API (api.llama.fi), read 12 Dec 2026.</div>
+  <div class="foot"><span>Tenure</span><span>06</span></div>
+</section>
+
+<!-- 7 -->
+<section class="slide">
+  <div class="eyebrow">How Tenure earns</div>
+  <h2>2% of what members actually earn. <span class="soft">Paid by the validator, at every exit.</span></h2>
+  <table>
+    <tr><th></th><th>Tenure</th><th>Typical EVM incentive platform (Merkl, standard campaign)</th></tr>
+    <tr><td class="strong">Fee</td><td class="strong">2% of earned reward</td><td>3% of distributed incentives on the first $1M</td></tr>
+    <tr><td class="strong">Charged on</td><td>Only what members earned. Nothing on the refund.</td><td>Deducted from the campaign budget when the campaign starts</td></tr>
+    <tr><td class="strong">Enforced by</td><td>The position validator: an exit without the fee output is refused</td><td>The platform's off-chain distribution</td></tr>
+    <tr><td class="strong">Where it goes</td><td>A fee key fixed as a validator parameter</td><td>The platform</td></tr>
+  </table>
+  <div class="src">Merkl fee model: docs.merkl.xyz/distribute-with-merkl/fee-model (read 12 Dec 2026).</div>
+  <div class="foot"><span>Tenure</span><span>07</span></div>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+  <div class="eyebrow">Can it be profitable</div>
+  <h2>Break-even at about <span class="good">$210k</span> of earned rewards a month.</h2>
+  <table>
+    <tr><th>Scenario</th><th class="r">Campaigns / month</th><th class="r">Budget each</th><th class="r">Earned (60%)</th><th class="r">Fee revenue / month</th><th class="r">vs. costs</th></tr>
+    <tr><td class="strong">Pilot</td><td class="r">4</td><td class="r">$10k</td><td class="r">$24k</td><td class="r strong">$480</td><td class="r amber">covers hosting</td></tr>
+    <tr><td class="strong">Growth</td><td class="r">15</td><td class="r">$25k</td><td class="r">$225k</td><td class="r strong">$4,500</td><td class="r good">break-even</td></tr>
+    <tr><td class="strong">Scale, plus managed campaigns at +1%</td><td class="r">40</td><td class="r">$40k</td><td class="r">$960k</td><td class="r strong">$24,000</td><td class="r good">5.8× costs</td></tr>
+  </table>
+  <div class="src">Assumptions, not measurements: costs $4,150 a month (hosting and chain API $150, one part-time engineer $4,000); 60% of each budget is earned, the rest returns to sponsors; reward tokens valued in USD at the time paid; managed campaigns (we run the campaign for the sponsor) on half of Scale volume. A one-off audit (assumed $40k) pays back in about 2 months at Scale; at Growth the fee covers running costs only. At today's Cardano DEX TVL, Growth means paying rewards worth about 12% a year of the whole DEX market's TVL, so it depends on Cardano DeFi growing and on treasury and stablecoin liquidity programs choosing Tenure.</div>
+  <div class="foot"><span>Tenure</span><span>08</span></div>
+</section>
+
+<!-- 9 -->
+<section class="slide">
+  <div class="eyebrow">Path to mainnet</div>
+  <h2>What stands between preprod and real money, <span class="soft">in order.</span></h2>
+  <div class="tl">
+    <div class="card"><div class="num">01</div><div class="t">Audit</div><p>Tenure's two validators, and the contracts-library Settings and Linear Vesting once they reach a stable release.</p></div>
+    <div class="card"><div class="num">02</div><div class="t">Real LP tokens</div><p>List Minswap and SundaeSwap pool tokens, with each pool checked against the DEX's official deployment.</p></div>
+    <div class="card"><div class="num">03</div><div class="t">Cheaper joins</div><p>Publish both scripts as reference scripts: most of a join's 7.9 kB is the scripts carried inline.</p></div>
+    <div class="card"><div class="num">04</div><div class="t">Pilot sponsors</div><p>Two or three token teams run small campaigns; fee key moved to a multisig.</p></div>
+    <div class="card"><div class="num">05</div><div class="t">Launch</div><p>Open sponsor onboarding, transferable positions as the next feature.</p></div>
+  </div>
+  <div class="foot"><span>Tenure</span><span>09</span></div>
+</section>
+
+<!-- 10 -->
+<section class="slide">
+  <svg class="ring" style="opacity:.6" viewBox="0 0 640 640" aria-hidden="true">
+    <circle cx="320" cy="320" r="318" fill="none" stroke="rgba(190,210,255,0.14)" stroke-width="1.5"/>
+    <circle cx="320" cy="320" r="240" fill="none" stroke="#0e1526" stroke-width="20"/>
+    <circle cx="320" cy="320" r="240" fill="none" stroke="#4f7bff" stroke-width="20" stroke-linecap="round" stroke-dasharray="452 1508" transform="rotate(-90 320 320)"/>
+    <circle cx="560" cy="320" r="12" fill="#eef2fb"/>
+  </svg>
+  <div class="eyebrow">Tenure</div>
+  <h1 style="margin-top:120px">Pay for liquidity<br><span class="soft">that stays.</span></h1>
+  <div class="grid" style="grid-template-columns: 1fr; gap: 10px; max-width: 640px">
+    <div class="card"><div class="k">Try it</div><div class="t">tenure-ecru.vercel.app</div></div>
+    <div class="card"><div class="k">Code, spec, preprod proof</div><div class="t">github.com/neromtoobad/tenure</div></div>
+  </div>
+  <div class="foot"><span>Built with cardano-init, Aiken, MeshJS and the IOG contracts-library</span><span>neromtoobad</span></div>
+</section>
+
+</body>
+</html>
