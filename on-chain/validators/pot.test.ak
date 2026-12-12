@@ -135,3 +135,17 @@ test pot_withdraw_fails_by_stranger() fail {
 test pot_withdraw_fails_without_settings() fail {
   run(Withdraw, Transaction { ..withdraw_tx(sponsor), reference_inputs: [] })
 }
+
+// ------------------------------------------- found by mutation testing
+
+test pot_join_fails_continuing_with_reference_script() fail {
+  run(
+    PotJoin,
+    join_with(
+      Output {
+        ..pot_output(budget - reserved()),
+        reference_script: Some(position_policy),
+      },
+    ),
+  )
+}

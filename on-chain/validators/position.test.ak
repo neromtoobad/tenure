@@ -12,7 +12,7 @@ use tenure/fixtures.{
   settings_name, settings_policy, sponsor, stranger, t0, tagged_output, terms,
   vesting_hash, vesting_output,
 }
-use tenure/types.{Burn, CampaignTerms, Exit, Join, PositionDatum}
+use tenure/types.{Burn, CampaignTerms, Exit, Join, Pool, PositionDatum}
 use tenure/utils
 
 fn mint(tx: Transaction) -> Bool {
@@ -385,4 +385,202 @@ test position_name_matches_off_chain() {
     utils.position_name(seed()) == #"a2e5e227858e84f1a8f9b0c1246e6cbc9336d707d43ba43d0e1cb7c51c45f4c9",
     utils.position_name(other) == #"98c4a4b5684c97aa8739d71fd193f330ad94f68c8690d72eb523eeba2f890fc0",
   }
+}
+
+// ------------------------------------------- found by mutation testing
+// Each test below is the only one that fails when one Join or Exit check is
+// removed (on-chain/scripts/mutation-test.py).
+
+/// A join under `t` whose position copies `t` and is priced by it.
+fn join_under(t: CampaignTerms, d: PositionDatum) -> Transaction {
+  join_tx(d, position_output(d, position_value(d)), t)
+}
+
+/// The standard position, re-priced for a changed datum.
+fn repriced(d: PositionDatum) -> PositionDatum {
+  PositionDatum {
+    ..d,
+    max_reward: utils.reward_for(d.amount, d.rate, d.end - d.since),
+  }
+}
+
+test join_fails_minting_another_name() fail {
+  // The output holds the expected position token, but the mint is another.
+  let tx = honest_join()
+  mint(Transaction { ..tx, mint: from_asset(position_policy, "other", 1) })
+}
+
+test join_fails_position_holding_two_tokens() fail {
+  let d = position_datum(join_upper)
+  let value = position_value(d) |> add(position_policy, position_token(), 1)
+  mint(join_tx(d, position_output(d, value), terms()))
+}
+
+test join_fails_with_reference_script() fail {
+  let d = position_datum(join_upper)
+  let out = Output {
+    ..position_output(d, position_value(d)),
+    reference_script: Some(position_policy),
+  }
+  mint(join_tx(d, out, terms()))
+}
+
+test join_fails_with_other_reward_policy() fail {
+  let other = #"abababababababababababababababababababababababababababab"
+  let d = PositionDatum { ..position_datum(join_upper), reward_policy: other }
+  mint(join_under(terms(), d))
+}
+
+test join_fails_with_other_reward_name() fail {
+  let d = PositionDatum { ..position_datum(join_upper), reward_name: "OTHER" }
+  mint(join_under(terms(), d))
+}
+
+test join_fails_with_later_end() fail {
+  let d = repriced(
+    PositionDatum { ..position_datum(join_upper), end: terms().end + day },
+  )
+  mint(join_under(terms(), d))
+}
+
+test join_fails_with_longer_vesting_than_terms() fail {
+  let d = PositionDatum {
+    ..position_datum(join_upper),
+    vest_duration: terms().vest_duration + 1,
+  }
+  mint(join_under(terms(), d))
+}
+
+test join_fails_with_other_recovery_grace() fail {
+  let d = PositionDatum {
+    ..position_datum(join_upper),
+    recovery_grace: terms().recovery_grace + 1,
+  }
+  mint(join_under(terms(), d))
+}
+
+test join_fails_when_reward_is_the_lp_token() fail {
+  // Paying LP_A for locking LP_A would let a position count its own reward.
+  let t = CampaignTerms {
+    ..terms(),
+    reward_policy: lp_policy,
+    reward_name: lp_a,
+  }
+  let d = PositionDatum {
+    ..position_datum(join_upper),
+    reward_policy: lp_policy,
+    reward_name: lp_a,
+  }
+  mint(join_under(t, d))
+}
+
+test join_fails_with_negative_cliff() fail {
+  let t = CampaignTerms { ..terms(), cliff: -1 }
+  let d = PositionDatum { ..position_datum(join_upper), cliff: -1 }
+  mint(join_under(t, d))
+}
+
+test join_fails_without_vesting_period() fail {
+  let t = CampaignTerms { ..terms(), vest_duration: 0 }
+  let d = PositionDatum { ..position_datum(join_upper), vest_duration: 0 }
+  mint(join_under(t, d))
+}
+
+test join_fails_without_recovery_grace() fail {
+  let t = CampaignTerms { ..terms(), recovery_grace: 0 }
+  let d = PositionDatum { ..position_datum(join_upper), recovery_grace: 0 }
+  mint(join_under(t, d))
+}
+
+test join_fails_when_reward_rounds_to_zero() fail {
+  // One unit at the lowest rate earns less than one reward unit.
+  let t = CampaignTerms {
+    ..terms(),
+    min_amount: 1,
+    pools: [Pool(lp_policy, lp_a, 1)],
+  }
+  let d = repriced(
+    PositionDatum { ..position_datum(join_upper), amount: 1, rate: 1 },
+  )
+  d.max_reward == 0 && mint(join_under(t, d))
+}
+
+test join_fails_negative_amount_under_negative_rate() fail {
+  // A misconfigured campaign (negative rate and minimum) must still refuse a
+  // negative amount, whose reward would come out positive.
+  let t = CampaignTerms {
+    ..terms(),
+    min_amount: -100,
+    pools: [Pool(lp_policy, lp_a, -1_000_000)],
+  }
+  let d = repriced(
+    PositionDatum { ..position_datum(join_upper), amount: -1, rate: -1_000_000 },
+  )
+  d.max_reward > 0 && mint(join_under(t, d))
+}
+
+test join_fails_starting_after_end_under_negative_rate() fail {
+  // Same misconfiguration: a start after the end must still be refused.
+  let t = CampaignTerms {
+    ..terms(),
+    pools: [Pool(lp_policy, lp_a, -1_000_000)],
+  }
+  let d = repriced(
+    PositionDatum { ..position_datum(terms().end + day), rate: -1_000_000 },
+  )
+  d.max_reward > 0 && mint(
+    join_tx(
+      d,
+      position_output(d, position_value(d)),
+      CampaignTerms { ..t, join_deadline: terms().end + 2 * day },
+    ),
+  )
+}
+
+test exit_fails_vesting_lock_at_another_script() fail {
+  let d = position_datum(join_upper)
+  let now = join_upper + 15 * day
+  expect [lp, vest, fee, refund] = exit_outputs(d, now)
+  let elsewhere = Output {
+    ..vest,
+    address: address.from_script(fixtures.pot_hash),
+  }
+  spend(d, exit_tx(d, now, [lp, elsewhere, fee, refund]))
+}
+
+test exit_fails_vesting_lock_holding_less_than_its_datum() fail {
+  let d = position_datum(join_upper)
+  let now = join_upper + 15 * day
+  expect [lp, vest, fee, refund] = exit_outputs(d, now)
+  let short = Output {
+    ..vest,
+    value: add(vest.value, reward_policy, reward_name, -1),
+  }
+  spend(d, exit_tx(d, now, [lp, short, fee, refund]))
+}
+
+test exit_fails_short_fee() fail {
+  let d = position_datum(join_upper)
+  let now = join_upper + 15 * day
+  expect [lp, vest, fee, refund] = exit_outputs(d, now)
+  let short = Output {
+    ..fee,
+    value: add(fee.value, reward_policy, reward_name, -1),
+  }
+  spend(d, exit_tx(d, now, [lp, vest, short, refund]))
+}
+
+test exit_fails_untagged_refund() fail {
+  // A refund without this position's tag could pay for another exit.
+  let d = position_datum(join_upper)
+  let now = join_upper + 15 * day
+  expect [lp, vest, fee, refund] = exit_outputs(d, now)
+  spend(
+    d,
+    exit_tx(
+      d,
+      now,
+      [lp, vest, fee, Output { ..refund, datum: transaction.NoDatum }],
+    ),
+  )
 }

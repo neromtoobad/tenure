@@ -47,3 +47,20 @@ jobs:
 
       - name: just test (incl. devnet end-to-end)
         run: just test
+
+  mutation:
+    # Removes each validator check in turn; every mutant must fail a test.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Aiken (version pinned in on-chain/aiken.toml)
+        run: |
+          version=$(sed -n 's/^compiler = "\(.*\)"/\1/p' on-chain/aiken.toml)
+          curl --proto '=https' --tlsv1.2 -LsSf "https://github.com/aiken-lang/aiken/releases/download/${version}/aiken-installer.sh" | sh
+          echo "$HOME/.aiken/bin" >> "$GITHUB_PATH"
+
+      - name: Mutation test
+        working-directory: on-chain
+        run: python3 scripts/mutation-test.py

@@ -17,7 +17,7 @@
 |---|---|
 | The protocol, invariants and threat model | [`spec/tenure.md`](spec/tenure.md) |
 | The validators | [`position.ak`](on-chain/validators/position.ak) (Join mint, Exit spend), [`pot.ak`](on-chain/validators/pot.ak) |
-| Every attack and the test that refuses it | [Security](#security) |
+| Every attack and the test that refuses it, and the mutation test | [Security](#security) |
 | Property tests over generated inputs | [`properties.test.ak`](on-chain/validators/properties.test.ak) |
 | A full campaign on a real devnet | [`contract.integration.test.ts`](off-chain/src/contract.integration.test.ts), run by `just test` and by [CI](.github/workflows/ci.yml) |
 | What runs on preprod, and what it costs | [Deployed on preprod](#deployed-on-preprod), [Costs](#costs-measured-on-preprod) |
@@ -169,6 +169,13 @@ fails when the devnet evaluates them:
 | Skipping the fee or the sponsor's refund | devnet: three cheating exits; `exit_fails_skipping_fee`, `exit_fails_untagged_fee`, `exit_fails_keeping_sponsor_refund`, `exit_fails_short_refund`, `prop_short_refund_always_refused` |
 | Paying the member outside vesting, or short | `exit_fails_without_vesting_lock`, `exit_fails_paying_reward_straight_to_wallet`, `prop_short_member_always_refused` |
 | Sponsor withdrawing from the pot | `pot_withdraw_by_sponsor`, `pot_withdraw_fails_by_stranger`, `pot_withdraw_fails_without_settings` |
+
+**Mutation testing.** `on-chain/scripts/mutation-test.py` removes each check
+in both validators, one at a time (46 checks plus 6 targeted changes such as
+dropping the fee or the cliff), and runs the whole suite against each mutant.
+All 52 mutants are killed: no check is there without a test that fails when it
+goes. The first run left 20 alive; the tests added for them are at the end of
+`position.test.ak` and `pot.test.ak`. CI runs it on every push.
 
 Known limits are listed in the spec, among them that the contracts-library is
 pre-release and not audited.
