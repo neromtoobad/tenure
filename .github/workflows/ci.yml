@@ -1,0 +1,49 @@
+# Builds and tests the whole project the way the README says to: `just build`,
+# then `just test`, which ends with the devnet end-to-end tests on a throwaway
+# Yaci DevKit chain. CARDANO_INIT_REQUIRE_DEVNET makes a missing devnet a
+# failure instead of a skip, so a green run means the campaign really ran.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CARDANO_INIT_REQUIRE_DEVNET: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: extractions/setup-just@v2
+
+      - name: Install Aiken (version pinned in on-chain/aiken.toml)
+        run: |
+          version=$(sed -n 's/^compiler = "\(.*\)"/\1/p' on-chain/aiken.toml)
+          curl --proto '=https' --tlsv1.2 -LsSf "https://github.com/aiken-lang/aiken/releases/download/${version}/aiken-installer.sh" | sh
+          echo "$HOME/.aiken/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Yaci DevKit components
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.yaci-cli/cardano-node
+            ~/.yaci-cli/components
+          key: yaci-devkit-0.12.0-${{ runner.os }}
+
+      - name: Install Yaci DevKit
+        run: npm install -g @bloxbean/yaci-devkit@0.12.0
+
+      - name: just build
+        run: just build
+
+      - name: just test (incl. devnet end-to-end)
+        run: just test
