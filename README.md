@@ -47,14 +47,24 @@
 ## Overview
 
 A project that wants deeper liquidity funds a reward pot and lists the LP tokens
-it will pay for, each at its own rate. A liquidity provider joins by locking LP
+it will pay for, each at its own rate, plus a **loyalty curve**: the rate steps
+up the longer a member stays (the live campaign pays 1×, then 1.5× after 5
+minutes, 2× after 15, 3× after a day). A liquidity provider joins by locking LP
 tokens in a position. At that moment the chain moves the largest reward the
-position can earn out of the pot and into the position, so it is reserved: the
-sponsor cannot take it back.
+position can earn, at the top of the curve, out of the pot and into the
+position, so it is reserved: the sponsor cannot take it back.
 
-The provider can leave at any time. The LP tokens come back, and the reward for
-the time actually stayed (nothing before the cliff) goes into a ContractsLibrary
-**Linear Vesting** lock. Whatever was not earned returns to the sponsor.
+Joining also mints a **seat** token to the member. Whoever holds the seat can
+leave at any time: the LP tokens come back, and the reward for the time actually
+stayed (nothing before the cliff) goes into a ContractsLibrary **Linear
+Vesting** lock. Whatever was not earned returns to the sponsor. A member who
+needs out can instead **sell or give the seat away**, with everything it has
+earned and its place on the curve, and the liquidity never leaves the pool.
+
+The sponsor sees what the budget bought: the app's **Campaign results** read
+every exit and open position from the chain and show the cost per LP-day, how
+much the curve added over the base rate, the average stay, how far up the curve
+members got, and how much came back unspent.
 
 The sponsor can retune rates through a ContractsLibrary **Settings** instance.
 Every change waits in public for the Settings `apply_delay`, and applies only to
@@ -81,27 +91,29 @@ https://tenure-ecru.vercel.app. Its deployment record is
 
 | What | Script address or policy ID |
 |---|---|
-| Position validator (locked LP and each member's reserved reward) | [`addr_test1wq9tdd6y7f8zw4lvulj7yardlygz75s3wd50wqwck3ehm0gf9veqz`](https://preprod.cardanoscan.io/address/addr_test1wq9tdd6y7f8zw4lvulj7yardlygz75s3wd50wqwck3ehm0gf9veqz) |
-| Position token policy (one token per position, minted on join, burnt on exit) | [`0ab6b744f24e2757ece7e5e2746df9102f52117368f701d8b4737dbd`](https://preprod.cardanoscan.io/tokenPolicy/0ab6b744f24e2757ece7e5e2746df9102f52117368f701d8b4737dbd) |
-| Pot validator (the sponsor's unreserved budget) | [`addr_test1wppyvkcxktfjqmezfa5u0upduutwd72572q09szel8mud6skfkmg6`](https://preprod.cardanoscan.io/address/addr_test1wppyvkcxktfjqmezfa5u0upduutwd72572q09szel8mud6skfkmg6) |
+| Position validator (locked LP and each member's reserved reward) | [`addr_test1wzeqjfyft68v0ks2mmp07lsf0jlula29qp82n3aml8nyajsg2nz2a`](https://preprod.cardanoscan.io/address/addr_test1wzeqjfyft68v0ks2mmp07lsf0jlula29qp82n3aml8nyajsg2nz2a) |
+| Position token policy (two tokens per position: the state token stays in it, the seat goes to the member; both burn on exit) | [`b20924895e8ec7da0adec2ff7e097cbfcff545004ea9c7bbf9e64eca`](https://preprod.cardanoscan.io/tokenPolicy/b20924895e8ec7da0adec2ff7e097cbfcff545004ea9c7bbf9e64eca) |
+| Pot validator (the sponsor's unreserved budget) | [`addr_test1wrwrtnu06s2yh3au9ct9z28f93dcn8effmsvy8q038kz8eqtvuess`](https://preprod.cardanoscan.io/address/addr_test1wrwrtnu06s2yh3au9ct9z28f93dcn8effmsvy8q038kz8eqtvuess) |
 | Linear Vesting validator, contracts-library (earned reward vesting to members) | [`addr_test1wq3dukum8kmu960hemu584wg5mnxwxf3zsege9nkya4ghvg0mmkaq`](https://preprod.cardanoscan.io/address/addr_test1wq3dukum8kmu960hemu584wg5mnxwxf3zsege9nkya4ghvg0mmkaq) |
-| Settings validator, contracts-library (the campaign's terms and pending proposal) | [`addr_test1wzgrl2tnsyksg6ehgmdzm630mta34829ygz6g827nn6r43g393c9h`](https://preprod.cardanoscan.io/address/addr_test1wzgrl2tnsyksg6ehgmdzm630mta34829ygz6g827nn6r43g393c9h) |
-| Settings token policy (this campaign's Settings instance) | [`903fa973812d046b3746da2dea2fdafb1a9d452205a41d5e9cf43ac5`](https://preprod.cardanoscan.io/tokenPolicy/903fa973812d046b3746da2dea2fdafb1a9d452205a41d5e9cf43ac5) |
+| Settings validator, contracts-library (the campaign's terms and pending proposal) | [`addr_test1wzsa0k5x24gf2su6pcgpuyyukmpswyuqsfdawx8dkzagt3sqlqxex`](https://preprod.cardanoscan.io/address/addr_test1wzsa0k5x24gf2su6pcgpuyyukmpswyuqsfdawx8dkzagt3sqlqxex) |
+| Settings token policy (this campaign's Settings instance) | [`a1d7da86555095439a0e101e109cb6c3071380825bd718edb0ba85c6`](https://preprod.cardanoscan.io/tokenPolicy/a1d7da86555095439a0e101e109cb6c3071380825bd718edb0ba85c6) |
 | Demo LP_A, LP_B and REWARD tokens (open policy, test tokens only) | [`d441227553a0f1a965fee7d60a0f724b368dd1bddbc208730fccebcf`](https://preprod.cardanoscan.io/tokenPolicy/d441227553a0f1a965fee7d60a0f724b368dd1bddbc208730fccebcf) |
 
 The campaign's whole life, as preprod transactions:
 
 | Step | Transaction |
 |---|---|
-| Mint demo LP_A, LP_B and REWARD | [`b7179035a2…`](https://preprod.cardanoscan.io/transaction/b7179035a24e1f8b63ec6debff95d41f0da56a08d9672ce8faf892ba68343a8a) |
-| Launch the campaign (Settings instance) | [`d8de1469e7…`](https://preprod.cardanoscan.io/transaction/d8de1469e755525c460f9df85a806af4260b516212a05934f76301d201f45ec5) |
-| Fund the pot with 1,000,000,000,000 REWARD | [`6c621b4b1d…`](https://preprod.cardanoscan.io/transaction/6c621b4b1d5d578ef52c86e04d909ab3536797774a6ee0bc0446625d19bc1b91) |
-| Join LP_A with 20,000,000,000 LP | [`1252ad1a13…`](https://preprod.cardanoscan.io/transaction/1252ad1a1337f92e62050ae650b2c0fe8ff7d380bc56e7f2cd89100243e5d6be) |
-| Join LP_B with 5,000,000,000 LP | [`4bab2d6f9d…`](https://preprod.cardanoscan.io/transaction/4bab2d6f9d8534cdb21b66d6723474b19a347f9c20e41eef7bf88b33c83cc065) |
-| Exit before the cliff: nothing earned, the whole reservation back to the sponsor | [`9f5e190c4a…`](https://preprod.cardanoscan.io/transaction/9f5e190c4a9bb1447a494f336be7b76255f65f125553c00b6f2789c7bbb02573) |
-| Exit after the cliff: 23,138,889 vesting, 472,222 fee (2%), the rest back to the sponsor | [`baa21ffba1…`](https://preprod.cardanoscan.io/transaction/baa21ffba10ae31a2140ae4e475feed80acae59878a9ed1d48e9fae4bdc6ecad) |
-| Join LP_A again (still open, earning) | [`fbb7a5ac77…`](https://preprod.cardanoscan.io/transaction/fbb7a5ac778d645c71e6d50e4f66b43375a328e4cc5b5647fd4a3b41a3647a2a) |
-| Claim what has vested | [`c26d86fe61…`](https://preprod.cardanoscan.io/transaction/c26d86fe61a183cb556ad8b0f7012b887052a4f604d4266f84189043201540b3) |
+| Mint demo LP_A, LP_B and REWARD (earlier, same test policy) | [`b7179035a2…`](https://preprod.cardanoscan.io/transaction/b7179035a24e1f8b63ec6debff95d41f0da56a08d9672ce8faf892ba68343a8a) |
+| Launch the campaign (Settings instance, loyalty curve 1× → 1.5× at 5 min → 2× at 15 min → 3× at 1 day) | [`2f4ceb94f6…`](https://preprod.cardanoscan.io/transaction/2f4ceb94f67b87705510da4977dc0162ccdd9bc42e5a52163e3424da7d6a306e) |
+| Fund the pot with 4,000,000,000,000 REWARD | [`a1dbcc81aa…`](https://preprod.cardanoscan.io/transaction/a1dbcc81aaef6035b6446b5e26cd45991631db06a172a1c965711b4387788a8e) |
+| Join LP_A with 20,000,000,000 LP: state token into the position, seat to the member, top of the curve reserved | [`d7e7fa17e8…`](https://preprod.cardanoscan.io/transaction/d7e7fa17e83021b6fc1244ce3f49cbf2149d348cc7f6071cd65032ba34115c76) |
+| Join LP_B with 5,000,000,000 LP | [`07eeb8e34c…`](https://preprod.cardanoscan.io/transaction/07eeb8e34ca73f1e93c11d9c484bce4b3ed70b2558218dfda4497c97308a43f6) |
+| Exit LP_A before the cliff: nothing earned, the whole reservation back to the sponsor, state and seat burnt | [`673e978809…`](https://preprod.cardanoscan.io/transaction/673e978809ef22916a87beca64e5bdf3b48aab968aa63c91ce56ce4dd362340b) |
+| Send a second (buyer) wallet 20 test ADA for fees | [`44fabc7557…`](https://preprod.cardanoscan.io/transaction/44fabc7557cf36ddb7c24400d9a1ad25a0a84f1ac5c937cc7360a3b3badd61df) |
+| **Sell the seat**: the LP_B seat moves to the buyer; the position and its LP stay where they are | [`3f660bd67d…`](https://preprod.cardanoscan.io/transaction/3f660bd67da669312e231d5931c0b05c385172a5d795d9c011c5a518e5c0e14f) |
+| **The buyer exits** LP_B past the 1.5× step: 52,572,917 vesting to the buyer, 1,072,916 fee (2%), the rest back to the sponsor | [`fff54ea60b…`](https://preprod.cardanoscan.io/transaction/fff54ea60b9a0523aeca0bf045b08b38b104942f2caa1a73e1f43fc41a8e5126) |
+| Join LP_A again (still open, climbing the curve) | [`3cb87a421e…`](https://preprod.cardanoscan.io/transaction/3cb87a421ed2daa014fc25deef65b2c9860eb22fb92146def050dc8f3d8d3dd8) |
+| The buyer claims what has vested | [`2e1540152e…`](https://preprod.cardanoscan.io/transaction/2e1540152e0733b4e361b6d03bef17599f0fe5fd5acc33879db0b119a9a9b26f) |
 
 ## Costs, measured on preprod
 
@@ -111,14 +123,15 @@ memory and 10,000,000,000 steps):
 
 | Action | Fee (ADA) | Size (bytes) | Memory | Steps | Memory used |
 |---|---|---|---|---|---|
-| Launch a campaign (Settings mint) | 0.326 | 3,644 | 122,737 | 44,845,068 | 0.7% |
+| Launch a campaign (Settings mint) | 0.328 | 3,686 | 122,737 | 44,845,068 | 0.7% |
 | Fund the pot (2 UTxOs, no script runs) | 0.177 | 499 | – | – | – |
-| Join (pot spend + position mint) | 0.563 | 7,863 | 739,901 | 267,434,933 | 4.2% |
-| Exit inside the cliff (position spend + burn) | 0.400 | 5,118 | 231,826 | 80,826,268 | 1.3% |
-| Exit after the cliff (+ vesting, fee and refund outputs) | 0.427 | 5,454 | 373,323 | 139,062,780 | 2.1% |
-| Claim from vesting (contracts-library) | 0.293 | 2,731 | 206,867 | 79,697,376 | 1.2% |
+| Join (pot spend + state and seat mint) | 0.630 | 9,018 | 929,533 | 334,775,012 | 5.3% |
+| Exit inside the cliff (position spend + pair burn) | 0.452 | 6,170 | 309,020 | 106,216,406 | 1.8% |
+| Sell the seat (a plain token transfer, no script runs) | 0.176 | 471 | – | – | – |
+| Exit by the seat's buyer, on the curve (+ vesting, fee and refund outputs) | 0.475 | 6,328 | 484,905 | 175,796,135 | 2.8% |
+| Claim from vesting (contracts-library) | 0.292 | 2,707 | 206,867 | 79,697,376 | 1.2% |
 
-A member pays about 1 ADA in fees for a full join, exit and claim. Each Join and
+A member pays about 1.4 ADA in fees for a full join, exit and claim (the seat and the curve added 0.07 ADA to a join). Each Join and
 each Exit touches exactly one pot UTxO or one position (invariant T7), so one
 pot UTxO admits one join per block; a sponsor spreads load by funding several
 pot UTxOs (`just fund <amount> <utxos>`). Most of a Join's size is the two
@@ -127,7 +140,7 @@ next saving.
 
 ## Security
 
-The full model is in [`spec/tenure.md`](spec/tenure.md) (invariants T1–T8 and
+The full model is in [`spec/tenure.md`](spec/tenure.md) (invariants T1–T10 and
 the threat model). In short:
 
 - **Reserved means reserved.** A member's whole reward moves out of the pot into
@@ -141,18 +154,24 @@ the threat model). In short:
 - **No double satisfaction.** Pot Join and position Exit each allow one script
   input per transaction, and every payout carries its source output reference.
 - **Fee and refund are enforced on chain**, not by the frontend.
+- **Staying pays more, never less.** The curve may only rise and never drops
+  below 1×, so leaving and rejoining restarts at 1× and always earns less than
+  staying. The whole curve is reserved at join.
+- **The seat is the key.** Only the seat's holder can exit, and a seat burns
+  only together with its position, so it can't be thrown away to strand one.
 
 Each invariant and each attack in the threat model has a test that tries it.
 Unit tests are in `on-chain/validators/position.test.ak` and `pot.test.ak`,
 property tests (generated inputs, a new seed every run) in
 `on-chain/validators/properties.test.ak`, and the devnet end-to-end test in
 `off-chain/src/contract.integration.test.ts` runs real transactions on a Yaci
-devnet, including three balanced cheating exits that the position validator
-fails when the devnet evaluates them:
+devnet: a member sells the seat to a buyer, exits without the seat are refused
+(the outsider's and the seller's), three balanced cheating exits fail the
+position validator, and the buyer exits and claims:
 
 | Invariant or attack | Tests |
 |---|---|
-| T1 Reserved means reserved | `join_fails_underfunded`, `join_fails_inflated_max_reward`, `prop_earned_never_exceeds_reserved`; devnet: the sponsor's exit of a member's position is refused |
+| T1 Reserved means reserved | `join_fails_underfunded`, `join_fails_inflated_max_reward`, `join_reserves_the_top_of_the_curve`, `prop_earned_never_exceeds_reserved` |
 | T2 No backdating | `join_fails_backdated` |
 | T3 No more than promised | `exit_fails_claiming_more_than_earned`, `exit_after_end_is_capped`, `prop_exit_split_conserves_reward`, `prop_splitting_a_stay_never_pays_more` |
 | T4 Exit is always open | `exit_even_while_paused`, `prop_honest_exit_always_accepted` |
@@ -160,22 +179,27 @@ fails when the devnet evaluates them:
 | T6 Changes are announced | devnet: propose, wait out `apply_delay`, apply (the library's Settings validator enforces the wait) |
 | T7 One pot, one position, one transaction | `pot_join_fails_two_pots_one_continuation`, `pot_join_fails_two_positions`, `exit_fails_two_positions_one_tx` |
 | T8 Unique positions | `join_fails_without_seed`, `join_fails_minting_two`, `burn_fails_minting`, `position_name_matches_off_chain` |
+| T9 Staying pays more, never less | `curve_pays_more_for_staying`, `exit_on_the_curve_pays_the_boost`, `exit_fails_paying_flat_rate_on_curve`, `join_fails_with_curve_not_copied`, `join_fails_on_falling_curve`, `join_fails_on_curve_below_one`, `join_fails_on_steps_out_of_order`, `join_fails_on_too_many_steps`, `prop_splitting_a_stay_never_pays_more`, `prop_curve_between_flat_and_top`, `prop_falling_curve_refused` |
+| T10 The seat is the key | `exit_by_seat_buyer`, `exit_fails_without_burning_seat`, `exit_fails_burning_only_the_seat`, `exit_fails_burning_another_seat`, `exit_fails_vesting_to_other_than_named`, `join_fails_with_seat_inside_position`, `join_fails_without_seat`, `burn_fails_seat_alone`, `burn_fails_state_alone`; devnet: seat sold, the outsider's and the seller's exits refused, the buyer exits |
 | Unlisted pool or invented rate | `join_fails_unlisted_pool`, `join_fails_rate_above_listed` |
 | Joining late or while paused | `join_fails_after_deadline`, `join_fails_when_paused`; devnet: join after pause is refused |
 | Draining the pot through Join | `pot_join_fails_taking_more`, `pot_join_fails_taking_ada`, `pot_join_fails_changing_datum`, `pot_join_fails_without_continuation` |
-| Someone else's exit | `exit_fails_without_owner`; devnet as in T1 |
-| Keeping the position token | `exit_fails_keeping_token` |
+| Someone else's exit | `exit_fails_without_burning_seat`; devnet as in T10 |
+| Keeping the state token | `exit_fails_keeping_token` |
 | Paying before the cliff | `exit_before_cliff_pays_nothing`, `prop_nothing_before_the_cliff` |
 | Skipping the fee or the sponsor's refund | devnet: three cheating exits; `exit_fails_skipping_fee`, `exit_fails_untagged_fee`, `exit_fails_keeping_sponsor_refund`, `exit_fails_short_refund`, `prop_short_refund_always_refused` |
 | Paying the member outside vesting, or short | `exit_fails_without_vesting_lock`, `exit_fails_paying_reward_straight_to_wallet`, `prop_short_member_always_refused` |
 | Sponsor withdrawing from the pot | `pot_withdraw_by_sponsor`, `pot_withdraw_fails_by_stranger`, `pot_withdraw_fails_without_settings` |
 
 **Mutation testing.** `on-chain/scripts/mutation-test.py` removes each check
-in both validators, one at a time (46 checks plus 6 targeted changes such as
-dropping the fee or the cliff), and runs the whole suite against each mutant.
-All 52 mutants are killed: no check is there without a test that fails when it
-goes. The first run left 20 alive; the tests added for them are at the end of
-`position.test.ak` and `pot.test.ak`. CI runs it on every push.
+in both validators, one at a time (49 checks plus 12 targeted changes such as
+dropping the fee, the cliff, a step of the loyalty curve or the pairing of seat
+and state tokens), and runs the whole suite against each mutant. All 61 mutants
+are killed: no check is there without a test that fails when it goes. The first
+run left 20 alive, and adding the curve and seats left 4 more; the tests added
+for them are in `position.test.ak` and `pot.test.ak`. One guard turned out to be
+implied by another and was removed (the comment in `burn` says why). CI runs
+it on every push.
 
 Known limits are listed in the spec, among them that the contracts-library is
 pre-release and not audited.
@@ -212,9 +236,10 @@ Notes on the tooling, for the cardano-init and ContractsLibrary teams:
   `Constr(0, [_])`, so a campaign's terms live inside `CampaignSettings { terms }`
   rather than as the raw datum. It works well once known; an example in the
   library docs would save the first hour.
-- **A vesting lock carries no tag.** Two exits by the same owner with identical
-  vesting terms could be satisfied by one lock. Only that owner can lose, and
-  only if they sign both, so Tenure accepts it (see the spec's limits), but a
+- **A vesting lock carries no tag.** Two exits naming the same beneficiary with
+  identical vesting terms could be satisfied by one lock. Only that beneficiary
+  can lose, and Tenure already allows one position per exit, so Tenure accepts
+  it (see the spec's limits), but a
   unique field in the library's vesting datum would close it for every
   integrator.
 - **MeshJS in a browser bundle.** `@harmoniclabs/cbor` has CommonJS modules that

@@ -1,8 +1,8 @@
 # Pitch
 
-`pitch.pdf` is exported from `pitch.html` (10 slides, 1280 × 720). Market
+`pitch.pdf` is exported from `pitch.html` (11 slides, 1280 × 720). Market
 figures come from the DefiLlama public API and the Merkl fee page, both read on
-12 December 2026; the scenario figures are assumptions, stated on slide 8.
+12 December 2026; the scenario figures are assumptions, stated on slide 9.
 
 To export again with Chrome:
 

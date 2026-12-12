@@ -70,7 +70,7 @@
   </svg>
   <div class="eyebrow">Tenure · Cardano DevX Hackathon 2026</div>
   <h1 style="margin-top:120px">Paid for staying,<br><span class="soft">not for showing up.</span></h1>
-  <p class="lead">Liquidity campaigns on Cardano. A sponsor funds a reward pot; members lock LP tokens and earn by the second. Their full reward is reserved on chain the moment they join, and they can leave whenever they like.</p>
+  <p class="lead">Liquidity campaigns on Cardano. A sponsor funds a reward pot; members lock LP tokens and earn by the second, at a rate that climbs the longer they stay. Their full reward is reserved on chain the moment they join, and they can leave, or sell their seat, whenever they like.</p>
   <div class="foot"><span>tenure-ecru.vercel.app · live on preprod</span><span>github.com/neromtoobad/tenure</span></div>
 </section>
 
@@ -91,12 +91,24 @@
   <div class="eyebrow">How it works</div>
   <h2>Four steps. <span class="soft">Every rule enforced by the validators, none by the app.</span></h2>
   <div class="steps">
-    <div class="step"><span class="num">01 · Launch &amp; fund</span><div class="t">Sponsor opens a campaign</div><p>Terms live in a ContractsLibrary Settings instance: which LP tokens, the rate for each, cliff, vesting, deadlines. The reward budget sits in the pot.</p></div>
-    <div class="step"><span class="num">02 · Join</span><div class="t">Full reward reserved</div><p>Locking LP moves the most the position can earn out of the pot and into the position. The sponsor can no longer touch it.</p></div>
-    <div class="step"><span class="num">03 · Earn</span><div class="t">By the second, after a cliff</div><p>No backdating: earning starts at the join's validity bound. The terms are copied into the position, so later changes do not reach it.</p></div>
-    <div class="step"><span class="num">04 · Exit</span><div class="t">Leave anytime</div><p>LP back. Earned reward into a ContractsLibrary Linear Vesting lock, 2% fee to Tenure, everything unearned back to the sponsor.</p></div>
+    <div class="step"><span class="num">01 · Launch &amp; fund</span><div class="t">Sponsor opens a campaign</div><p>Terms live in a ContractsLibrary Settings instance: which LP tokens, the rate for each, a loyalty curve, cliff, vesting, deadlines. The reward budget sits in the pot.</p></div>
+    <div class="step"><span class="num">02 · Join</span><div class="t">Full reward reserved, seat minted</div><p>Locking LP moves the most the position can earn, at the top of the curve, into the position. The member gets a seat token: whoever holds it may exit.</p></div>
+    <div class="step"><span class="num">03 · Earn</span><div class="t">More the longer you stay</div><p>By the second, after a cliff: 1× at first, then 1.5×, 2×, 3× as the stay grows. Leaving and rejoining restarts at 1×, so it never pays.</p></div>
+    <div class="step"><span class="num">04 · Exit</span><div class="t">Leave, or sell the seat</div><p>LP back; earned reward into a ContractsLibrary Linear Vesting lock, 2% to Tenure, the unearned rest to the sponsor. Or pass the seat on and the liquidity stays.</p></div>
   </div>
   <div class="foot"><span>Tenure</span><span>03</span></div>
+</section>
+
+<!-- 3b -->
+<section class="slide">
+  <div class="eyebrow">What no farm offers</div>
+  <h2>Loyalty is priced, positions are tradable, <span class="soft">and the sponsor sees what it bought.</span></h2>
+  <div class="grid g3" style="margin-top:56px">
+    <div class="card"><div class="k">Loyalty curve</div><div class="v">1× → 3×</div><p>The rate steps up with time stayed. The curve is copied into the position and its top reserved at join; the validator pays the area under it, to the second.</p></div>
+    <div class="card"><div class="k">Sell your seat</div><div class="v">1 token</div><p>Each join mints a seat. Whoever holds it can exit, so a member who needs out sells the position, earnings and boost included, and the liquidity stays.</p></div>
+    <div class="card"><div class="k">Campaign results</div><div class="v">cost / LP-day</div><p>Read from the chain: what each day of liquidity cost, how far up the curve members stayed, the average stay, and how much came back unspent.</p></div>
+  </div>
+  <div class="foot"><span>Tenure</span><span>04</span></div>
 </section>
 
 <!-- 4 -->
@@ -108,16 +120,18 @@
       <ul class="plain">
         <li><b>Reserved means reserved.</b> The reward is in your position, not in a promise.</li>
         <li><b>Exit is always open.</b> Exit reads no Settings, so a pause or a change of terms cannot keep your LP.</li>
-        <li><b>Your deal is the deal you joined.</b> Rate, cliff and vesting are frozen at join.</li>
+        <li><b>Your deal is the deal you joined.</b> Rate, curve, cliff and vesting are frozen at join.</li>
+        <li><b>Your seat is yours to sell.</b> Need to leave? Sell the seat, with what it earned and its place on the curve.</li>
       </ul></div>
     <div class="card"><div class="k">For sponsors</div>
       <ul class="plain">
-        <li><b>Pay only for time stayed.</b> Whatever a member does not earn returns to you at exit.</li>
+        <li><b>Pay only for time stayed, more for longer.</b> The curve puts the budget where loyalty is; whatever a member does not earn returns to you.</li>
+        <li><b>See what it bought.</b> Cost per LP-day and how far up the curve members stayed, read from the chain.</li>
         <li><b>Rewards vest, not dump.</b> Earned tokens release over a vesting period you choose.</li>
         <li><b>Retune with notice.</b> Rates and pause go through Settings and wait out a public delay.</li>
       </ul></div>
   </div>
-  <div class="foot"><span>Tenure</span><span>04</span></div>
+  <div class="foot"><span>Tenure</span><span>05</span></div>
 </section>
 
 <!-- 5 -->
@@ -125,12 +139,12 @@
   <div class="eyebrow">It works today</div>
   <h2>Live on preprod, <span class="soft">tested from the maths to the node.</span></h2>
   <div class="grid g4" style="margin-top:56px">
-    <div class="card"><div class="k">Preprod</div><div class="v">9 txs</div><p>Mint, launch, fund, three joins, exits inside and after the cliff, a vesting claim. Links in the README.</p></div>
-    <div class="card"><div class="k">Aiken checks</div><div class="v">971</div><p>71 unit and attack tests, 9 properties over generated positions, and all 52 mutants of the validators killed.</p></div>
-    <div class="card"><div class="k">Devnet, in CI</div><div class="v good">green</div><p>A whole campaign on Yaci DevKit, including cheating exits the validator refuses, on every push.</p></div>
-    <div class="card"><div class="k">Member cost</div><div class="v">≈ 1 ADA</div><p>Fees for join + exit + claim, measured on preprod. A join uses 4.2% of a transaction's memory budget.</p></div>
+    <div class="card"><div class="k">Preprod</div><div class="v">11 txs</div><p>Launch, fund, three joins, an exit inside the cliff, a seat sold to a second wallet, the buyer's exit on the curve and claim. Links in the README.</p></div>
+    <div class="card"><div class="k">Aiken checks</div><div class="v">1,197</div><p>97 unit and attack tests, 11 properties over generated positions and curves, and all 61 mutants of the validators killed.</p></div>
+    <div class="card"><div class="k">Devnet, in CI</div><div class="v good">green</div><p>A whole campaign on Yaci DevKit on every push: a seat sold, exits without it refused, cheating exits refused, the buyer paid.</p></div>
+    <div class="card"><div class="k">Member cost</div><div class="v">≈ 1.4 ADA</div><p>Fees for join + exit + claim, measured on preprod. A join uses 5.3% of a transaction's memory budget.</p></div>
   </div>
-  <div class="foot"><span>Tenure</span><span>05</span></div>
+  <div class="foot"><span>Tenure</span><span>06</span></div>
 </section>
 
 <!-- 6 -->
@@ -143,7 +157,7 @@
     <div class="card"><div class="k">DEX volume, 30 days</div><div class="v">$52.2M</div><p>Trading needs depth; depth needs liquidity that does not leave.</p></div>
   </div>
   <div class="src">Source: DefiLlama public API (api.llama.fi), read 12 Dec 2026.</div>
-  <div class="foot"><span>Tenure</span><span>06</span></div>
+  <div class="foot"><span>Tenure</span><span>07</span></div>
 </section>
 
 <!-- 7 -->
@@ -158,7 +172,7 @@
     <tr><td class="strong">Where it goes</td><td>A fee key fixed as a validator parameter</td><td>The platform</td></tr>
   </table>
   <div class="src">Merkl fee model: docs.merkl.xyz/distribute-with-merkl/fee-model (read 12 Dec 2026).</div>
-  <div class="foot"><span>Tenure</span><span>07</span></div>
+  <div class="foot"><span>Tenure</span><span>08</span></div>
 </section>
 
 <!-- 8 -->
@@ -172,7 +186,7 @@
     <tr><td class="strong">Scale, plus managed campaigns at +1%</td><td class="r">40</td><td class="r">$40k</td><td class="r">$960k</td><td class="r strong">$24,000</td><td class="r good">5.8× costs</td></tr>
   </table>
   <div class="src">Assumptions, not measurements: costs $4,150 a month (hosting and chain API $150, one part-time engineer $4,000); 60% of each budget is earned, the rest returns to sponsors; reward tokens valued in USD at the time paid; managed campaigns (we run the campaign for the sponsor) on half of Scale volume. A one-off audit (assumed $40k) pays back in about 2 months at Scale; at Growth the fee covers running costs only. At today's Cardano DEX TVL, Growth means paying rewards worth about 12% a year of the whole DEX market's TVL, so it depends on Cardano DeFi growing and on treasury and stablecoin liquidity programs choosing Tenure.</div>
-  <div class="foot"><span>Tenure</span><span>08</span></div>
+  <div class="foot"><span>Tenure</span><span>09</span></div>
 </section>
 
 <!-- 9 -->
@@ -182,11 +196,11 @@
   <div class="tl">
     <div class="card"><div class="num">01</div><div class="t">Audit</div><p>Tenure's two validators, and the contracts-library Settings and Linear Vesting once they reach a stable release.</p></div>
     <div class="card"><div class="num">02</div><div class="t">Real LP tokens</div><p>List Minswap and SundaeSwap pool tokens, with each pool checked against the DEX's official deployment.</p></div>
-    <div class="card"><div class="num">03</div><div class="t">Cheaper joins</div><p>Publish both scripts as reference scripts: most of a join's 7.9 kB is the scripts carried inline.</p></div>
+    <div class="card"><div class="num">03</div><div class="t">Cheaper joins</div><p>Publish both scripts as reference scripts: most of a join's 9.0 kB is the scripts carried inline.</p></div>
     <div class="card"><div class="num">04</div><div class="t">Pilot sponsors</div><p>Two or three token teams run small campaigns; fee key moved to a multisig.</p></div>
-    <div class="card"><div class="num">05</div><div class="t">Launch</div><p>Open sponsor onboarding, transferable positions as the next feature.</p></div>
+    <div class="card"><div class="num">05</div><div class="t">Launch</div><p>Open sponsor onboarding; a seat marketplace so sold positions price their accrued reward.</p></div>
   </div>
-  <div class="foot"><span>Tenure</span><span>09</span></div>
+  <div class="foot"><span>Tenure</span><span>10</span></div>
 </section>
 
 <!-- 10 -->
