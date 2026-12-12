@@ -19,11 +19,14 @@ import { CampaignSettings, chainTime, launchCampaign, paymentKeyHash } from "./s
 import { unit } from "./terms.js";
 
 // End-to-end run of a Tenure campaign on a local Yaci devnet: a sponsor
-// launches a campaign and funds the pot, a member joins with LP tokens, an
-// outsider cannot exit for them, the member exits after the cliff (reward into
-// the library's vesting lock, fee to the fee key, the rest back to the
-// sponsor), claims what has vested, the sponsor retunes a rate and pauses
-// through Settings (new joins then fail) and withdraws the unreserved budget.
+// launches a campaign with a loyalty curve and funds the pot, a member joins
+// with LP tokens and gets the seat, an outsider cannot exit without it, the
+// member sells the seat to a buyer (and then cannot exit either), cheating
+// exits fail the validator, the buyer exits after the cliff (reward into the
+// library's vesting lock for the buyer, fee to the fee key, the rest back to
+// the sponsor) and claims what has vested, the sponsor retunes a rate and
+// pauses through Settings (new joins then fail) and withdraws the unreserved
+// budget.
 //
 // It runs only when a devnet is up (INDEXER_URL, written to ../.env by
 // `just -f devnet/Justfile dev`) and the blueprint is bundled; otherwise it
@@ -83,6 +86,7 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
 
     const sponsor = await newWallet();
     const member = await newWallet();
+    const buyer = await newWallet();
     const feeKey = "fe".repeat(28);
     const network = await resolveNetwork(
       { network: "preview", networkId: 0, provider: { kind: "yaci", url: indexerUrl, adminUrl }, mnemonic: [] },
@@ -130,6 +134,7 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
       new TenureContract({ provider, network, wallet, settings: settings.ref, feeKey, sponsorAddress: sponsor.address, joinTtlMs: 30_000 });
     const asSponsor = tenure(sponsor.wallet);
     const asMember = tenure(member.wallet);
+    const asBuyer = tenure(buyer.wallet);
     const rewardUnit = unit(terms.rewardPolicy, terms.rewardName);
     const potTotal = async () => (await asSponsor.pots()).reduce((s, u) => s + quantityOf(u, rewardUnit), 0n);
 
@@ -137,31 +142,50 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
     await send(await asSponsor.fund(terms, 100_000_000_000n, 2), sponsor.address);
     expect(await potTotal()).toBe(100_000_000_000n);
 
-    // Join: the chain moves the full reward into the position.
+    // Join: the chain moves the full reward, at the top of the curve, into
+    // the position, and the seat goes to the member.
     const pool = terms.pools[0]!;
-    const joined = await asMember.join(terms, pool, 1_000_000_000n, member.key);
+    const joined = await asMember.join(terms, pool, 1_000_000_000n);
     await send(joined.built, member.address);
     const [position] = await asMember.positions();
     expect(position?.datum).toEqual(joined.datum);
+    expect(joined.datum.boosts).toEqual(terms.boosts);
     expect(quantityOf(position!.utxo, rewardUnit)).toBe(joined.datum.maxReward);
     expect(await potTotal()).toBe(100_000_000_000n - joined.datum.maxReward);
+    expect((await asMember.seats()).map((p) => p.seat)).toEqual([joined.seat]);
 
-    // Nobody else can exit the member's position: the owner must sign.
+    // Without the seat nobody can exit: an exit that burns only the state
+    // token fails the validator.
     await waitUntil(provider, joined.datum.since + terms.cliff + 2_000);
-    const stolen = await asSponsor.exit(position!.utxo);
-    await expect(send(stolen.built, sponsor.address)).rejects.toThrow();
+    const refusedWithoutSeat = (as: TenureContract, address: string) =>
+      (async () => send((await as.exit(position!.utxo, { withoutSeat: true })).built, address))().then(
+        () => "",
+        (e: unknown) => String(e),
+      );
+    const outsider = await refusedWithoutSeat(asSponsor, sponsor.address);
+    expect(outsider).toMatch(/script evaluation failed/);
+    expect(outsider).toContain(asMember.positionPolicy);
+
+    // The member sells the seat. The liquidity stays; the right to exit moves.
+    await send(await asMember.transferSeat(position!.utxo, buyer.address), member.address);
+    expect(await asMember.seats()).toHaveLength(0);
+    expect((await asBuyer.seats()).map((p) => p.seat)).toEqual([joined.seat]);
+    await expect(asMember.exit(position!.utxo)).rejects.toThrow(/does not hold/);
+    expect(await refusedWithoutSeat(asMember, member.address)).toMatch(/script evaluation failed/);
 
     // Cheating exits, built by hand and balanced, fail the validator: the
-    // member keeps the fee, takes one unit of the sponsor's refund, or claims
+    // holder keeps the fee, takes one unit of the sponsor's refund, or claims
     // the whole reservation early. The position is untouched afterwards.
-    const honest = (await asMember.exit(position!.utxo)).split;
+    const honest = (await asBuyer.exit(position!.utxo)).split;
+    // Each cheat sets all three parts from one split, so it still adds up to
+    // the reservation however much is earned between building and sending.
     const cheats = {
-      "keeps the fee": { fee: 0n, net: honest.net + honest.fee },
-      "shorts the sponsor by one unit": { refund: honest.refund - 1n, net: honest.net + 1n },
-      "claims the whole reservation": { refund: 0n, net: honest.net + honest.refund },
+      "keeps the fee": { fee: 0n, net: honest.net + honest.fee, refund: honest.refund },
+      "shorts the sponsor by one unit": { fee: honest.fee, refund: honest.refund - 1n, net: honest.net + 1n },
+      "claims the whole reservation": { fee: honest.fee, refund: 0n, net: honest.net + honest.refund },
     };
     for (const [name, tamper] of Object.entries(cheats)) {
-      const attempt = async () => send((await asMember.exit(position!.utxo, tamper)).built, member.address);
+      const attempt = async () => send((await asBuyer.exit(position!.utxo, tamper)).built, buyer.address);
       // Refused by the position validator itself, not by balancing or fees.
       const refused = await attempt().then(() => "", (e: unknown) => String(e));
       expect(refused, `exit that ${name}`).toMatch(/script evaluation failed/);
@@ -169,12 +193,15 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
     }
     expect(await asMember.positions()).toHaveLength(1);
 
-    // The member exits: reward vests, fee and refund are paid out.
-    const exited = await asMember.exit(position!.utxo);
-    await send(exited.built, member.address);
+    // The buyer exits: the reward vests to the buyer, fee and refund are paid
+    // out, both tokens burn.
+    const exited = await asBuyer.exit(position!.utxo);
+    await send(exited.built, buyer.address);
     expect(exited.split.earned).toBeGreaterThan(0n);
-    expect(await asMember.positions()).toHaveLength(0);
-    const [lock] = await asMember.vestingLocks(member.key);
+    expect(await asBuyer.positions()).toHaveLength(0);
+    expect(await asBuyer.seats()).toHaveLength(0);
+    expect(await asMember.vestingLocks(member.key)).toHaveLength(0);
+    const [lock] = await asBuyer.vestingLocks(buyer.key);
     expect(lock?.datum.vesting[0]?.total).toBe(exited.split.net);
     expect(lock?.datum.startTime).toBe(exited.now);
     const feeAddress = serializeAddressObj(pubKeyAddress(feeKey), 0);
@@ -183,12 +210,12 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
     // The refund reaches the sponsor's own wallet address, not a bare key address.
     const refundOut = (await provider.fetchAddressUTxOs(sponsor.address)).find((u) => quantityOf(u, rewardUnit) === exited.split.refund);
     expect(refundOut).toBeDefined();
-    expect(quantityOf((await provider.fetchAddressUTxOs(member.address, lpA))[0]!, lpA)).toBeGreaterThan(0n);
+    expect(quantityOf((await provider.fetchAddressUTxOs(buyer.address, lpA))[0]!, lpA)).toBe(1_000_000_000n);
 
     // Claim what has vested so far.
     await waitUntil(provider, exited.now + 30_000);
-    await send(await asMember.claim(lock!.utxo), member.address);
-    const claimed = (await provider.fetchAddressUTxOs(member.address, rewardUnit)).reduce((s, u) => s + quantityOf(u, rewardUnit), 0n);
+    await send(await asBuyer.claim(lock!.utxo), buyer.address);
+    const claimed = (await provider.fetchAddressUTxOs(buyer.address, rewardUnit)).reduce((s, u) => s + quantityOf(u, rewardUnit), 0n);
     expect(claimed).toBeGreaterThan(0n);
     expect(claimed).toBeLessThan(exited.split.net);
 
@@ -206,7 +233,7 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
     await send(proposePause.built, sponsor.address);
     await waitUntil(provider, proposePause.applyAfter);
     await send(await settings.apply(), sponsor.address);
-    await expect(asMember.join(paused, paused.pools[0]!, 1_000_000_000n, member.key)).rejects.toThrow();
+    await expect(asMember.join(paused, paused.pools[0]!, 1_000_000_000n)).rejects.toThrow();
 
     // The sponsor takes the unreserved budget back.
     await send(await asSponsor.withdraw(paused, await asSponsor.pots()), sponsor.address);

@@ -28,7 +28,8 @@ import { type CampaignTerms, earned, unit } from "./terms.js";
 //   npx tsx src/cli.ts launch [budget] [applyDelayMs]
 //   npx tsx src/cli.ts fund <amount> [utxos]
 //   npx tsx src/cli.ts join <A|B> <amount>
-//   npx tsx src/cli.ts exit            exit your oldest position
+//   npx tsx src/cli.ts exit            exit the oldest position you hold the seat of
+//   npx tsx src/cli.ts transfer <addr> send that seat to another address
 //   npx tsx src/cli.ts claim           claim from your vesting locks
 //   npx tsx src/cli.ts set-rate <A|B> <rate>   propose + apply a new rate
 //   npx tsx src/cli.ts pause | unpause         propose + apply
@@ -150,15 +151,15 @@ function poolFor(terms: CampaignTerms, which: string) {
 async function join(which: string, amount: bigint): Promise<void> {
   const { contract, settings, provider, address, key } = await connect();
   const { terms } = await settings.read();
-  const { built, datum } = await contract.join(terms, poolFor(terms, which), amount, key);
+  const { built, datum } = await contract.join(terms, poolFor(terms, which), amount);
   await send(built, provider, address, `Joined with ${fmt(amount)} LP; ${fmt(datum.maxReward)} reward reserved.`);
 }
 
 async function exit(): Promise<void> {
-  const { contract, provider, address, key } = await connect();
-  const mine = (await contract.positions()).filter((p) => p.datum.owner === key);
+  const { contract, provider, address } = await connect();
+  const mine = await contract.seats();
   const first = mine.sort((a, b) => a.datum.since - b.datum.since)[0];
-  if (!first) throw new Error("You have no position");
+  if (!first) throw new Error("You hold no seat");
   const { built, split } = await contract.exit(first.utxo);
   await send(
     built,
@@ -166,6 +167,13 @@ async function exit(): Promise<void> {
     address,
     `Exited. Earned ${fmt(split.earned)}: ${fmt(split.net)} vesting, ${fmt(split.fee)} fee, ${fmt(split.refund)} back to the sponsor.`,
   );
+}
+
+async function transfer(to: string): Promise<void> {
+  const { contract, provider, address } = await connect();
+  const first = (await contract.seats()).sort((a, b) => a.datum.since - b.datum.since)[0];
+  if (!first) throw new Error("You hold no seat");
+  await send(await contract.transferSeat(first.utxo, to), provider, address, `Sent the seat to ${to}.`);
 }
 
 async function claim(): Promise<void> {
@@ -214,6 +222,9 @@ async function main(): Promise<void> {
       return join(args[0] ?? "A", big(args[1], "amount"));
     case "exit":
       return exit();
+    case "transfer":
+      if (!args[0]) throw new Error("Give the address to send the seat to");
+      return transfer(args[0]);
     case "claim":
       return claim();
     case "set-rate": {
@@ -233,7 +244,7 @@ async function main(): Promise<void> {
     case "withdraw":
       return withdraw();
     default:
-      throw new Error(`Unknown command "${command}". Use: status | tokens | launch | fund | join | exit | claim | set-rate | pause | unpause | withdraw`);
+      throw new Error(`Unknown command "${command}". Use: status | tokens | launch | fund | join | exit | transfer | claim | set-rate | pause | unpause | withdraw`);
   }
 }
 

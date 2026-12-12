@@ -52,9 +52,13 @@ fund amount utxos="1": _install
 join pool amount: _install
     npx tsx src/cli.ts join {{pool}} {{amount}}
 
-# Exit your oldest position: LP back, reward into vesting, fee, refund.
+# Exit the oldest position whose seat you hold: LP back, reward into vesting, fee, refund.
 exit: _install
     npx tsx src/cli.ts exit
+
+# Send the seat of your oldest position to another address (sell or give it).
+transfer address: _install
+    npx tsx src/cli.ts transfer {{address}}
 
 # Claim what has vested from your vesting locks.
 claim: _install

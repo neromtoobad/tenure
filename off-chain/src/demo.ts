@@ -58,7 +58,9 @@ export async function mintDemoTokens(input: {
 
 /**
  * Demo terms: LP_A earns 1 reward unit per LP unit per day, LP_B twice that;
- * a 1-minute cliff, 10-minute vesting, joins open 7 days, campaign ends at 14.
+ * a loyalty curve of 1.5x after 5 minutes, 2x after 15 and 3x after a day (so
+ * the climb shows in a demo); a 1-minute cliff, 10-minute vesting, joins open
+ * 7 days, campaign ends at 14.
  */
 export function demoTerms(sponsor: string, policyId: string, now: number): CampaignTerms {
   return {
@@ -70,6 +72,11 @@ export function demoTerms(sponsor: string, policyId: string, now: number): Campa
       { policy: policyId, name: DEMO_NAMES.lpB, rate: 2_000_000n },
     ],
     minAmount: 1_000_000n,
+    boosts: [
+      { after: 5 * 60_000, bps: 15_000 },
+      { after: 15 * 60_000, bps: 20_000 },
+      { after: DAY_MS, bps: 30_000 },
+    ],
     cliff: 60_000,
     vestDuration: 600_000,
     recoveryGrace: 600_000,

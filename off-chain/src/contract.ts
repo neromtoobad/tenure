@@ -309,27 +309,27 @@ export class TenureContract {
     terms: CampaignTerms,
     pool: { policy: string; name: string },
     amount: bigint,
-    ownerKey: string,
-  ): Promise<{ built: BuiltTx; datum: PositionDatum }> {
+  ): Promise<{ built: BuiltTx; datum: PositionDatum; seat: string }> {
     const listed = terms.pools.find((p) => p.policy === pool.policy && p.name === pool.name);
     if (!listed) throw new Error("This LP token is not in the campaign");
     const now = await this.now();
     const until = now + (this.input.joinTtlMs ?? JOIN_TTL_MS);
     const since = until;
-    const maxReward = rewardFor(amount, listed.rate, terms.end - since);
+    const maxReward = rewardFor(amount, listed.rate, terms.boosts, terms.end - since);
     if (maxReward <= 0n) throw new Error("Nothing left to earn in this campaign");
 
     const rewardUnit = unit(terms.rewardPolicy, terms.rewardName);
     const pot = (await this.pots()).find((u) => quantityOf(u, rewardUnit) >= maxReward);
     if (!pot) throw new Error("No pot UTxO holds enough reward for this position");
 
-    const { utxos } = await this.builder.readPayer(this.input.wallet);
+    const { utxos, changeAddress } = await this.builder.readPayer(this.input.wallet);
     const seed = utxos[0];
     if (!seed) throw new Error("No UTxOs found in wallet");
-    const tokenName = positionName(seed.txHash, seed.outputIndex);
+    const id = positionId(seed.txHash, seed.outputIndex);
+    const stateName = STATE_PREFIX + id;
+    const seatName = SEAT_PREFIX + id;
 
     const datum: PositionDatum = {
-      owner: ownerKey,
       sponsor: terms.sponsor,
       poolPolicy: pool.policy,
       poolName: pool.name,
@@ -337,6 +337,7 @@ export class TenureContract {
       rewardPolicy: terms.rewardPolicy,
       rewardName: terms.rewardName,
       rate: listed.rate,
+      boosts: terms.boosts,
       since,
       end: terms.end,
       cliff: terms.cliff,
@@ -348,7 +349,7 @@ export class TenureContract {
     let positionValue: Asset[] = [{ unit: "lovelace", quantity: POSITION_ADA.toString() }];
     positionValue = addAsset(positionValue, unit(pool.policy, pool.name), amount);
     positionValue = addAsset(positionValue, rewardUnit, maxReward);
-    positionValue = addAsset(positionValue, this.positionPolicy + tokenName, 1n);
+    positionValue = addAsset(positionValue, this.positionPolicy + stateName, 1n);
 
     const potValue = addAsset(pot.output.amount, rewardUnit, -maxReward);
 
@@ -363,12 +364,20 @@ export class TenureContract {
         mint.plutus({
           script: { code: this.positionScript, version: LANGUAGE_VERSION },
           redeemer: { data: mConStr0([outRefData(seed.txHash, seed.outputIndex)]) },
-          assets: { [tokenName]: 1n },
+          assets: { [stateName]: 1n, [seatName]: 1n },
         }),
         output({
           address: this.positionAddress,
           value: positionValue,
           datum: { type: "inline", data: positionToData(datum) },
+        }),
+        // The seat: whoever holds it can exit the position.
+        output({
+          address: changeAddress,
+          value: [
+            { unit: "lovelace", quantity: SEAT_ADA.toString() },
+            { unit: this.positionPolicy + seatName, quantity: "1" },
+          ],
         }),
         output({
           address: this.potAddress,
@@ -377,31 +386,79 @@ export class TenureContract {
         }),
         referenceInput({ utxo: await this.settingsUtxo() }),
         validity({ from: now, until }),
-        guard.pubKey({ keyHash: ownerKey }),
       ],
       { payer: this.input.wallet },
     );
-    return { built, datum };
+    return { built, datum, seat: this.positionPolicy + seatName };
+  }
+
+  /** The unit of a position's seat token, from the state token it holds. */
+  seatOf(position: UTxO): string {
+    const state = position.output.amount.find((a) => a.unit.startsWith(this.positionPolicy + STATE_PREFIX));
+    if (!state) throw new Error("Not a Tenure position");
+    return this.positionPolicy + SEAT_PREFIX + state.unit.slice(58);
+  }
+
+  /** The positions whose seats sit in this contract's wallet. */
+  async seats(): Promise<{ utxo: UTxO; datum: PositionDatum; seat: string; seatUtxo: SeatUtxo }[]> {
+    const { utxos } = await this.builder.readPayer(this.input.wallet);
+    const held = new Map<string, SeatUtxo>();
+    for (const u of utxos)
+      for (const name of Object.keys(u.value)) if (name.startsWith(this.positionPolicy + SEAT_PREFIX)) held.set(name, u);
+    return (await this.positions())
+      .map((p) => ({ ...p, seat: this.seatOf(p.utxo) }))
+      .filter((p) => held.has(p.seat))
+      .map((p) => ({ ...p, seatUtxo: held.get(p.seat)! }));
   }
 
   /**
-   * Leave: burn the position token, take the LP back, vest the reward for the
-   * time stayed, pay the fee and return the rest to the sponsor.
+   * Hand a position's seat to `toAddress`: by sale or as a gift. The
+   * liquidity stays where it is; the new holder is the only one who can exit.
+   */
+  async transferSeat(position: UTxO, toAddress: string): Promise<BuiltTx> {
+    const seat = this.seatOf(position);
+    const mine = (await this.seats()).find((p) => p.seat === seat);
+    if (!mine) throw new Error("This wallet does not hold the seat");
+    return this.builder.build(
+      [
+        spend.pubKey({ utxo: mine.seatUtxo }),
+        output({
+          address: toAddress,
+          value: [
+            { unit: "lovelace", quantity: SEAT_ADA.toString() },
+            { unit: seat, quantity: "1" },
+          ],
+        }),
+      ],
+      { payer: this.input.wallet },
+    );
+  }
+
+  /**
+   * Leave: burn the state token and the seat this wallet holds, take the LP
+   * back, vest the reward for the time stayed to the seat holder, pay the fee
+   * and return the rest to the sponsor.
    */
   async exit(
     position: UTxO,
     /**
      * Tests only: replace parts of the split to build a dishonest exit (skip
-     * the fee, short the sponsor) that the validator must refuse on chain.
+     * the fee, short the sponsor), or leave the seat out (`withoutSeat`), so
+     * the validator can be shown to refuse it on chain.
      */
-    tamper?: Partial<ReturnType<typeof exitSplit>>,
+    tamper?: Partial<ReturnType<typeof exitSplit>> & { withoutSeat?: boolean },
   ): Promise<{ built: BuiltTx; split: ReturnType<typeof exitSplit>; now: number }> {
+    const { withoutSeat, ...cheat } = tamper ?? {};
     const d = positionFromCbor(position.output.plutusData!);
-    const token = position.output.amount.find((a) => a.unit.startsWith(this.positionPolicy));
-    if (!token) throw new Error("Not a Tenure position");
-    const tokenName = token.unit.slice(56);
+    const seat = this.seatOf(position);
+    const mine = withoutSeat ? undefined : (await this.seats()).find((p) => p.seat === seat);
+    if (!mine && !withoutSeat) throw new Error("This wallet does not hold the position's seat");
+    const holderAddress = mine ? mine.seatUtxo.address : (await this.builder.readPayer(this.input.wallet)).changeAddress;
+    const holder = deserializeAddress(holderAddress).pubKeyHash;
+    if (!holder) throw new Error("The seat sits at an address without a payment key");
+    const id = seat.slice(58);
     const now = await this.now();
-    const split = { ...exitSplit(d, now, FEE_BPS), ...tamper };
+    const split = { ...exitSplit(d, now, FEE_BPS), ...cheat };
     const rewardUnit = unit(d.rewardPolicy, d.rewardName);
     const tag = outRefData(position.input.txHash, position.input.outputIndex);
 
@@ -410,17 +467,18 @@ export class TenureContract {
         spend.plutus({
           utxo: position,
           script: { code: this.positionScript, version: LANGUAGE_VERSION },
-          redeemer: { data: mConStr0([]) },
+          redeemer: { data: mConStr0([holder]) },
         }),
+        mine && spend.pubKey({ utxo: mine.seatUtxo }),
         mint.plutus({
           script: { code: this.positionScript, version: LANGUAGE_VERSION },
           redeemer: { data: mConStr1([]) },
-          assets: { [tokenName]: -1n },
+          assets: mine ? { [STATE_PREFIX + id]: -1n, [SEAT_PREFIX + id]: -1n } : { [STATE_PREFIX + id]: -1n },
         }),
         split.net > 0n &&
           lockParts({
             datum: {
-              beneficiary: { kind: "key", hash: d.owner },
+              beneficiary: { kind: "key", hash: holder },
               locker: { kind: "key", hash: d.sponsor },
               vesting: [{ policyId: d.rewardPolicy, assetName: d.rewardName, total: split.net }],
               startTime: now,
@@ -443,7 +501,6 @@ export class TenureContract {
             datum: { type: "inline", data: tag },
           }),
         validity({ from: now }),
-        guard.pubKey({ keyHash: d.owner }),
       ],
       { payer: this.input.wallet },
     );
@@ -460,9 +517,19 @@ export class TenureContract {
   }
 }
 
-/** A position token's name: blake2b-256 of the CBOR of the seed output reference. */
-export function positionName(txHash: string, outputIndex: number): string {
-  return blake2b256Hex(outRefCbor(txHash, outputIndex));
+/** A wallet UTxO as the builder reads it. */
+type SeatUtxo = Awaited<ReturnType<TxBuilder["readPayer"]>>["utxos"][number];
+
+/** State tokens stay in a position; seat tokens go to whoever may exit it. */
+export const STATE_PREFIX = "00";
+export const SEAT_PREFIX = "01";
+
+/** ADA sent with a seat token. */
+export const SEAT_ADA = 1_500_000n;
+
+/** A position's id: blake2b-224 of the CBOR of the seed output reference. */
+export function positionId(txHash: string, outputIndex: number): string {
+  return blake2b224Hex(outRefCbor(txHash, outputIndex));
 }
 
 // CBOR of `Constr 0 [bytes(32), int]` exactly as Aiken's `cbor.serialise`
@@ -479,9 +546,9 @@ function cborUint(n: number): string {
   return `1a${hex(n, 4)}`;
 }
 
-function blake2b256Hex(hexInput: string): string {
+function blake2b224Hex(hexInput: string): string {
   const bytes = Uint8Array.from(hexInput.match(/../g)!.map((h) => parseInt(h, 16)));
-  return Array.from(blake2b(bytes, { dkLen: 32 }))
+  return Array.from(blake2b(bytes, { dkLen: 28 }))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 }
