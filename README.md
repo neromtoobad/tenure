@@ -24,6 +24,26 @@
 | How ContractsLibrary is used | [What we use from ContractsLibrary](#what-we-use-from-contractslibrary) |
 | Who pays, and how Tenure earns | [`pitch/pitch.pdf`](pitch/pitch.pdf) |
 
+### Try it in five minutes (preprod)
+
+1. Install a CIP-30 wallet (Lace or Eternl), switch it to **preprod**, and get
+   test ADA from the [Cardano testnet faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
+2. Open [tenure-ecru.vercel.app](https://tenure-ecru.vercel.app) and click
+   **Connect wallet**.
+3. Scroll to **Test tokens** and click **Mint 100M of each LP**: LP_A and LP_B
+   are free test tokens under an open policy.
+4. In **Pools**, open LP_A, type an amount and click **Join**. Your whole reward
+   to the end of the campaign moves from the pot into your position: the pot
+   total drops by that amount.
+5. Wait about three minutes. The position starts when the join transaction's
+   validity window closes (two minutes), then a one-minute cliff; after that the
+   counter grows every second.
+6. Click **Leave now**. Your LP comes back, what you earned goes into a
+   ContractsLibrary vesting lock (2% fee to Tenure, the rest of the reservation
+   back to the sponsor), and the lock releases over ten minutes.
+7. Click **Claim** to take what has vested so far. The **Proof** tab links every
+   transaction you signed to the preprod explorer.
+
 ## Overview
 
 A project that wants deeper liquidity funds a reward pot and lists the LP tokens
@@ -168,6 +188,40 @@ working example of two of the library's open "Explore" items:
 (rewards accrue by the second, then stream out through vesting) and
 [#42 Emergency Pause](https://github.com/input-output-hk/contracts-library/issues/42)
 (pause through Settings, with exits always open).
+
+## What we found building it
+
+Notes on the tooling, for the cardano-init and ContractsLibrary teams:
+
+- **cardano-init carried the whole project.** The blueprint seam meant the
+  off-chain library, the frontend and the devnet test never needed to know where
+  the validators came from. `CARDANO_INIT_REQUIRE_DEVNET=1` turned the devnet
+  smoke test into a real CI gate with one environment variable.
+- **Two library versions must move together.** `@contracts-library/meshjs`
+  ships the precompiled Settings validator that the Aiken package reads, so
+  `contracts-library-aiken` v0.2.0 and `@contracts-library/meshjs` 0.2.0 are
+  pinned as a pair (noted in `on-chain/aiken.toml` and `off-chain/src/settings.ts`).
+- **Settings holds one typed value.** The typed Settings script only accepts
+  `Constr(0, [_])`, so a campaign's terms live inside `CampaignSettings { terms }`
+  rather than as the raw datum. It works well once known; an example in the
+  library docs would save the first hour.
+- **A vesting lock carries no tag.** Two exits by the same owner with identical
+  vesting terms could be satisfied by one lock. Only that owner can lose, and
+  only if they sign both, so Tenure accepts it (see the spec's limits), but a
+  unique field in the library's vesting datum would close it for every
+  integrator.
+- **MeshJS in a browser bundle.** `@harmoniclabs/cbor` has CommonJS modules that
+  require each other in a cycle. Vite's dev server is fine, but the production
+  bundle failed with "Class extends value undefined" until
+  `commonjsOptions.strictRequires` was set (`frontend/vite.config.ts`).
+- **A `fail` property test is weaker than it reads.** In Aiken, a property test
+  marked `fail` passes as soon as one generated input fails, so "every short
+  refund is refused" has to be written as a normal property that returns
+  `!spend(...)` (`on-chain/validators/properties.test.ak`).
+- **The provider key cannot reach the browser.** The scaffold's dev-server
+  gateway keeps `DEMETER_API_KEY` server-side; hosting meant rewriting those two
+  routes as serverless functions (`frontend/api/`). A hosted-gateway recipe in
+  the scaffold would make "deploy the frontend" a one-step job.
 
 ## Architecture
 
