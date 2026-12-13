@@ -83,7 +83,9 @@ people who join after it: a position keeps the terms it joined at.
 
 | Name | GitHub | Role |
 |---|---|---|
-| neromtoobad | [@neromtoobad](https://github.com/neromtoobad) | Design, validators, off-chain, frontend |
+| neromtoobad | [@neromtoobad]
+| mhiah | [@myacxt] 
+(https://github.com/neromtoobad) | Design, validators, off-chain, frontend |
 
 Built with [cardano-init](https://github.com/input-output-hk/cardano-init) for
 the Cardano DevX Hackathon (10–13 December 2026).
