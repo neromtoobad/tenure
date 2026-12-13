@@ -7,7 +7,12 @@
 **Live app:** [tenure-ecru.vercel.app](https://tenure-ecru.vercel.app) (preprod) ·
 **Spec:** [`spec/tenure.md`](spec/tenure.md) ·
 **Preprod addresses and transactions:** [below](#deployed-on-preprod) ·
-**Pitch:** [`pitch/pitch.pdf`](pitch/pitch.pdf)
+**Pitch:** [`pitch/pitch.pdf`](pitch/pitch.pdf) ·
+**Demo video (2 min):** [youtu.be/uTKDQsOB3c4](https://youtu.be/uTKDQsOB3c4)
+
+[![Watch the 2-minute demo: every join, seat sale and exit in it is a real preprod transaction made through the live app](https://img.youtube.com/vi/uTKDQsOB3c4/maxresdefault.jpg)](https://youtu.be/uTKDQsOB3c4)
+
+The demo above: every join, seat sale and exit in it is a real preprod transaction made through the live app ([listed below](#deployed-on-preprod)).
 
 ![Tenure on preprod: the live campaign, its reward pot and the share already reserved for members](docs/screens/earn.png)
 
