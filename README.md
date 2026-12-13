@@ -115,6 +115,18 @@ The campaign's whole life, as preprod transactions:
 | Join LP_A again (still open, climbing the curve) | [`3cb87a421e…`](https://preprod.cardanoscan.io/transaction/3cb87a421ed2daa014fc25deef65b2c9860eb22fb92146def050dc8f3d8d3dd8) |
 | The buyer claims what has vested | [`2e1540152e…`](https://preprod.cardanoscan.io/transaction/2e1540152e0733b4e361b6d03bef17599f0fe5fd5acc33879db0b119a9a9b26f) |
 
+On Dec 13 the same steps went through the hosted app itself, for the demo
+video: a browser drove [tenure-ecru.vercel.app](https://tenure-ecru.vercel.app)
+and the app built every transaction and had it signed over CIP-30 by the two
+test wallets.
+
+| Step, through the hosted app | Transaction |
+|---|---|
+| Join LP_B with 10,000,000,000 LP | [`fc08ab46eb…`](https://preprod.cardanoscan.io/transaction/fc08ab46eb7229ca95ca3ded4f43f250405b75e79ab6234c7c1cfd796b735411) |
+| Join LP_B with 8,000,000,000 LP (the join in the video) | [`38719bf9f0…`](https://preprod.cardanoscan.io/transaction/38719bf9f0dfc5167eca91134d0d30c4ef3dfed3d4cc8d396271f801250a6989) |
+| **Sell the seat** of the LP_A position, 17 hours in and earning 2×, to the second wallet | [`d2a67de701…`](https://preprod.cardanoscan.io/transaction/d2a67de7014dc566be2e5a1b74c5196a8e3acecbfd5a5c971a9a7036d4dc3de2) |
+| **The new owner leaves** at 2×: the seat's earnings start vesting to them, the 2% fee is paid, the rest goes back to the sponsor | [`3a4762372a…`](https://preprod.cardanoscan.io/transaction/3a4762372af602ea552f5223a3c2adc225ee9c70f626040c71876e20c2317a29) |
+
 ## Costs, measured on preprod
 
 Read from the transactions above (fee, size, and the execution units the
