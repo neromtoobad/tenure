@@ -84,7 +84,7 @@ people who join after it: a position keeps the terms it joined at.
 | Name | GitHub | Role |
 |---|---|---|
 | neromtoobad | [@neromtoobad]
-| mhiah | [@myacxt] 
+| mhiah | [@mhiah] 
 (https://github.com/neromtoobad) | Design, validators, off-chain, frontend |
 
 Built with [cardano-init](https://github.com/input-output-hk/cardano-init) for
